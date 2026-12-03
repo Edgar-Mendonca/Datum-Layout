@@ -872,3 +872,31 @@ fn steel_members_are_added_changed_moved_and_deleted() {
     d.apply(Op::Delete { ids: vec![c] }, &cat).unwrap();
     assert_eq!(d.p.steel.len(), 1);
 }
+
+#[test]
+fn a_sloped_line_falls_along_the_rack_with_its_fittings_joined() {
+    let cat = Catalogue::builtin();
+    let mut p = crate::examples::get("rack").unwrap();
+    let la = p.lines.iter().position(|l| l.number.contains("3001")).unwrap();
+    let flat = build(&p, &cat);
+    p.lines[la].fall = 1.0 / 200.0;
+    let b = build(&p, &cat);
+    assert!(b.issues.is_empty(), "{:?}", b.issues);
+    joints_ok(&b);
+    let id = p.lines[la].id;
+    let count = |b: &Built, k: &str| b.parts.iter().filter(|q| q.line == id && q.kind == k).count();
+    assert_eq!(count(&b, "elbow90"), count(&flat, "elbow90"));
+    // The run on the rack falls 1:200 from the riser at E 4.6 to the drop at E 23.4.
+    let pts = crate::route::path(&p, &cat, &p.lines[la]);
+    let top: Vec<_> = pts.iter().filter(|q| q[2] > 4.0).collect();
+    assert_eq!(top.len(), 2);
+    assert!((top[0][2] - top[1][2] - 18.8 / 200.0).abs() < 1e-9, "{top:?}");
+    // The PCF carries the fall in its coordinates.
+    let pcf = crate::pcf::write(&p, &cat, Some(id)).unwrap();
+    assert!(pcf.contains("4906.0") || pcf.contains("4906"), "the far end of the rack run, 94 mm lower");
+    // Where it cannot fall, the build says so: at 1:5 the rack run would fall 3.8 m, more than
+    // the leg down to V-302 can take.
+    p.lines[la].fall = 0.2;
+    let iss = build(&p, &cat).issues;
+    assert!(iss.iter().any(|i| i.text.contains("nowhere to go")), "{iss:?}");
+}

@@ -405,10 +405,13 @@ pub struct Line {
     pub pts: Vec<P3>,
     pub items: Vec<Item>,
     pub area: u32,
+    /// The fall (0.4.0), metres per metre of run: positive falls towards the line's end, negative
+    /// towards its start, 0 level. The points above stay level as drawn; the path falls.
+    pub fall: f64,
 }
 impl Default for Line {
     fn default() -> Self {
-        Self { id: 0, uid: String::new(), number: String::new(), nps: "6".into(), class: "CS1".into(), rating: 150, fluid: "P".into(), insulation: 0.0, radius: Radius::Long, from: End::default(), to: End::default(), pts: vec![], items: vec![], area: 0 }
+        Self { id: 0, uid: String::new(), number: String::new(), nps: "6".into(), class: "CS1".into(), rating: 150, fluid: "P".into(), insulation: 0.0, radius: Radius::Long, from: End::default(), to: End::default(), pts: vec![], items: vec![], area: 0, fall: 0.0 }
     }
 }
 
@@ -648,6 +651,7 @@ impl Project {
             if !crate::catalogue::NPS.contains(&l.nps.as_str()) { w.push(format!("Line {} had an unknown size; it is now 6\".", l.number)); l.nps = "6".into(); }
             if !crate::catalogue::RATINGS.contains(&l.rating) { l.rating = 150; }
             fin(&mut l.insulation, 0.0, 1.0, 0.0);
+            fin(&mut l.fall, -0.2, 0.2, 0.0);
             l.pts.truncate(10_000);
             l.pts.iter_mut().for_each(p3);
             l.items.truncate(10_000);

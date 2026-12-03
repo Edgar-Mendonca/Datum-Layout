@@ -142,13 +142,104 @@ fn larger(a: &str, b: &str) -> String {
     if nps_index(a) >= nps_index(b) { a.into() } else { b.into() }
 }
 
-/// The resolved path of a line (ends moved to the nozzle or tee they connect to).
+/// The resolved path of a line (ends moved to the nozzle or tee they connect to), falling as the
+/// line's fall asks.
 pub fn path(p: &Project, cat: &Catalogue, l: &Line) -> Vec<P3> {
-    let mut pts = l.pts.clone();
-    if let Some(e) = end_port(p, cat, &l.from) { if let Some(f) = pts.first_mut() { *f = e.p; } }
-    if let Some(e) = end_port(p, cat, &l.to) { if let Some(f) = pts.last_mut() { *f = e.p; } }
+    fallen(l, level_path(p, cat, l)).0
+}
+
+/// The path as drawn, before any fall.
+fn level_path(p: &Project, cat: &Catalogue, l: &Line) -> Vec<P3> {
+    let pts = follow(l.pts.clone(), end_port(p, cat, &l.from).map(|e| e.p), end_port(p, cat, &l.to).map(|e| e.p));
+    let mut pts = pts;
     pts.dedup_by(|a, b| dist(*a, *b) < 1e-6);
     pts
+}
+
+/// Moves a path's ends onto their ports. Where a port has moved only up or down (a tee on a
+/// header that falls), the level it starts carries on with it, to the first vertical leg.
+fn follow(mut pts: Vec<P3>, start: Option<P3>, end: Option<P3>) -> Vec<P3> {
+    let carry = |pts: &mut Vec<P3>, e: P3| {
+        let Some(&f) = pts.first() else { return };
+        let d = sub(e, f);
+        if d[0].hypot(d[1]) < 2e-3 && d[2].abs() > 1e-9 {
+            let mut k = 0;
+            loop {
+                let next = pts.get(k + 1).copied();
+                pts[k] = add(pts[k], d);
+                match next { Some(q) if (q[0] - pts[k][0]).hypot(q[1] - pts[k][1]) >= 1e-6 => k += 1, _ => break }
+            }
+        }
+        pts[0] = e;
+    };
+    if let Some(e) = start { carry(&mut pts, e); }
+    if let Some(e) = end { pts.reverse(); carry(&mut pts, e); pts.reverse(); }
+    pts
+}
+
+/// A line's path with its fall applied, and the fall it could not take (m).
+fn fallen(l: &Line, pts: Vec<P3>) -> (Vec<P3>, f64) {
+    let fixed = |e: &End| !matches!(e, End::Point { .. });
+    fall(&pts, l.fall, fixed(&l.from), fixed(&l.to))
+}
+
+/// Applies a fall `s` (m per m of run, positive towards the end) to a path (0.4.0). Vertical legs
+/// take up the fall; every other run falls by `s` times its length in plan, so the line falls all
+/// the way. A run that starts or ends at a fixed end (a nozzle or tee) stays square to it; a level
+/// ending at a fixed end is held there and rises from it instead. Returns the path and the fall
+/// that had nowhere to go (a level between two fixed ends, or a leg too short to take it).
+pub fn fall(pts: &[P3], s: f64, start_fixed: bool, end_fixed: bool) -> (Vec<P3>, f64) {
+    if s.abs() < 1e-9 || pts.len() < 2 { return (pts.to_vec(), 0.0); }
+    if s < 0.0 {
+        let r: Vec<P3> = pts.iter().rev().copied().collect();
+        let (mut q, u) = fall(&r, -s, end_fixed, start_fixed);
+        q.reverse();
+        return (q, u);
+    }
+    let n = pts.len() - 1;
+    let plan = |i: usize| { let d = sub(pts[i + 1], pts[i]); d[0].hypot(d[1]) };
+    let vertical = |i: usize| plan(i) < 1e-6;
+    let mut out = pts.to_vec();
+    let mut untaken = 0.0;
+    let mut i = 0;
+    while i < n {
+        if vertical(i) { i += 1; continue; }
+        let mut j = i;
+        while j < n && !vertical(j) { j += 1; }
+        // The level runs from point i to point j; it falls between points a and b.
+        let a = if i == 0 && start_fixed { 1 } else { i };
+        let b = if j == n && end_fixed { n - 1 } else { j };
+        // Between two fixed ends with nothing but their own square runs: it cannot fall at all.
+        if b <= a && i == 0 && j == n && start_fixed && end_fixed { untaken += s * (i..j).map(plan).sum::<f64>(); }
+        if b > a {
+            let len: f64 = (a..b).map(plan).sum();
+            let down_free = (b == j && j < n) || (b == n && !end_fixed);
+            let up_free = (a == i && i > 0) || (a == 0 && !start_fixed);
+            if down_free {
+                let mut h = 0.0;
+                for k in a..b { h += plan(k); out[k + 1][2] -= s * h; }
+            } else if up_free {
+                let mut h = 0.0;
+                for k in (a..b).rev() { h += plan(k); out[k][2] += s * h; }
+            } else {
+                untaken += s * len;
+            }
+        }
+        i = j;
+    }
+    // A leg the fall shortens to nothing (or turns over) cannot take it.
+    for k in 0..n {
+        if vertical(k) {
+            let (d0, d1) = (pts[k + 1][2] - pts[k][2], out[k + 1][2] - out[k][2]);
+            if d0 * d1 <= 0.0 || d1.abs() < 0.05 { untaken += (d0 - d1).abs(); }
+        }
+    }
+    (out, untaken)
+}
+
+/// The fall a line could not take (m): reported by the build.
+pub fn fall_left(p: &Project, cat: &Catalogue, l: &Line) -> f64 {
+    fallen(l, level_path(p, cat, l)).1
 }
 
 /// The port a line end connects to: a nozzle's face or a tee's branch end.
@@ -181,11 +272,10 @@ pub fn end_port(p: &Project, cat: &Catalogue, e: &End) -> Option<Port> {
 
 /// A line's path with nozzle ends resolved (no tee ends, so branches of branches never loop).
 fn path_plain(p: &Project, cat: &Catalogue, l: &Line) -> Vec<P3> {
-    let mut pts = l.pts.clone();
-    if let End::Nozzle { .. } = l.from { if let (Some(e), Some(f)) = (end_port(p, cat, &l.from), pts.first_mut()) { *f = e.p; } }
-    if let End::Nozzle { .. } = l.to { if let (Some(e), Some(f)) = (end_port(p, cat, &l.to), pts.last_mut()) { *f = e.p; } }
+    let port = |e: &End| if let End::Nozzle { .. } = e { end_port(p, cat, e).map(|x| x.p) } else { None };
+    let mut pts = follow(l.pts.clone(), port(&l.from), port(&l.to));
     pts.dedup_by(|a, b| dist(*a, *b) < 1e-6);
-    pts
+    fallen(l, pts).0
 }
 
 /// The branch size of a tee: the connected branch line's size, else its own `nps2`, else the run's.
@@ -383,6 +473,11 @@ fn line(p: &Project, cat: &Catalogue, l: &Line, b: &mut Built) {
         b.issues.push(issue("routing", format!("Line {}: its two ends are at the same point.", name(l)), pts.first().copied().unwrap_or_default(), l.id, 0));
         return;
     }
+    // A fall the line cannot take (0.4.0).
+    let left = fall_left(p, cat, l);
+    if left > 0.01 {
+        b.issues.push(issue("routing", format!("Line {}: it should fall 1:{:.0} but {:.0} mm of fall has nowhere to go: a level between two nozzles or tees, or a vertical leg too short, cannot take it up. Add a vertical leg (Piping › Add Jog) or end it at a free point.", name(l), 1.0 / l.fall.abs(), left * 1000.0), pts[0], l.id, 0));
+    }
     let lens: Vec<f64> = (0..n).map(|i| dist(pts[i], pts[i + 1])).collect();
     let dirs: Vec<P3> = (0..n).map(|i| unit(sub(pts[i + 1], pts[i]))).collect();
     // Eccentric reducers: a short sloped run between two runs going the same way.
@@ -445,7 +540,8 @@ fn line(p: &Project, cat: &Catalogue, l: &Line, b: &mut Built) {
         let th = dot(ui, uo).clamp(-1.0, 1.0).acos();
         let deg = th.to_degrees();
         if deg < 0.5 { continue; }
-        let kind = if (deg - 90.0).abs() <= 0.5 { "elbow90" } else if (deg - 45.0).abs() <= 0.5 { "elbow45" } else {
+        // (Within 3°: a sloped line's elbows are fitted a little off square.)
+        let kind = if (deg - 90.0).abs() <= 3.0 { "elbow90" } else if (deg - 45.0).abs() <= 3.0 { "elbow45" } else {
             b.issues.push(issue("routing", format!("Line {}: a turn of {:.1}° at point {}; the class has 90° and 45° elbows only, so no elbow is drawn there.", name(l), deg, v + 1), pts[v], l.id, 0));
             continue;
         };
@@ -722,6 +818,8 @@ pub fn support_shapes(c: P3, u: P3, rp: f64, ri: f64, k: crate::model::SupportKi
         }
         return v;
     }
+    // On a sloped run the shoe stays level, along the run in plan.
+    let u = unit([u[0], u[1], 0.0]);
     let side = unit(cross(z, u));
     let len = 0.3;
     let hs = crate::rack::shoe_depth(rp, ri);
@@ -977,6 +1075,27 @@ pub fn orthogonal(start: (P3, Option<P3>), via: &[P3], end: (P3, Option<P3>), le
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fall_drops_the_levels_and_the_legs_take_it_up() {
+        // Free start, a level of 10 m, then down a leg: the level falls 100 mm at 1:100.
+        let (q, left) = fall(&[[0.0, 0.0, 3.0], [10.0, 0.0, 3.0], [10.0, 0.0, 0.5]], 0.01, false, false);
+        assert!((q[1][2] - 2.9).abs() < 1e-12 && (q[2][2] - 0.5).abs() < 1e-12 && left == 0.0, "{q:?}");
+        // Towards the start: the start falls instead (it is free).
+        let (q, _) = fall(&[[0.0, 0.0, 3.0], [10.0, 0.0, 3.0], [10.0, 0.0, 0.5]], -0.01, false, false);
+        assert!((q[0][2] - 2.9).abs() < 1e-12 && (q[1][2] - 3.0).abs() < 1e-12, "{q:?}");
+        // From a nozzle (fixed): its own run stays square, the rest falls from there; ending at a
+        // nozzle after a leg, the level is held at the leg's foot and rises back from it.
+        let pts = [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 0.0, 5.0], [21.0, 0.0, 5.0], [21.0, 0.0, 1.0], [22.0, 0.0, 1.0]];
+        let (q, left) = fall(&pts, 0.005, true, true);
+        assert!(left == 0.0 && q[0] == pts[0] && q[1] == pts[1] && q[5] == pts[5] && q[4] == pts[4], "{q:?}");
+        assert!((q[2][2] - 5.0).abs() < 1e-12 && (q[3][2] - 4.9).abs() < 1e-12, "{q:?}");
+        // Nozzle to nozzle on one level: nowhere for the fall to go.
+        let (_, left) = fall(&[[0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [9.0, 0.0, 1.0], [10.0, 0.0, 1.0]], 0.01, true, true);
+        assert!((left - 0.08).abs() < 1e-12, "{left}");
+        let (_, left) = fall(&[[0.0, 0.0, 1.0], [10.0, 0.0, 1.0]], 0.01, true, true);
+        assert!((left - 0.1).abs() < 1e-12, "{left}");
+    }
 
     #[test]
     fn orthogonal_routes_never_double_back() {

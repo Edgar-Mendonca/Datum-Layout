@@ -1,5 +1,20 @@
 # What's new in Datum Layout
 
+## 0.4.0 — 2026-12-03
+Sloped lines. The first step of 0.4, routing.
+
+- **Fall:** a line can fall so it drains, from 1:1000 to 1:50, towards its end or its start, chosen on its card. The line stays as you drew it, level, and the model falls:
+  - every run falls by its length in plan;
+  - the vertical legs stretch or shorten to take the fall up;
+  - a run that leaves a nozzle or a tee stays square to it, and a level that ends at one is held there and rises back from it.
+- **Branches follow:** a branch off a falling header moves down with its tee, to its first vertical leg.
+- **Elbows** on a sloped line are fitted a little off square (within 3°), as they are built.
+- **When a fall can't be taken** (a level between two nozzles with no vertical leg, or a leg too short for the fall), the line is reported, with what to do.
+- **Datum Pipe:** the fall goes over in the PCF's coordinates. The line list (and its CSV) has a Fall column.
+- **Supports** stay level under a sloped pipe and stand on the steel below with a stool.
+
+Next: Route Again avoids clashes (0.4.1).
+
 ## 0.3.9 — 2026-11-21
 Steel in the take-off and the clash check. This closes the 0.3 series.
 

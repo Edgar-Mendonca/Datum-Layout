@@ -205,3 +205,18 @@ fn a_plant_package_places_equipment_lists_lines_and_routes_them_in_the_pids_orde
     assert!(d.apply(Op::ImportPackage { json: "{\"format\":\"other\"}".into() }, &cat).is_err());
     assert!(d.apply(Op::ImportPackage { json: "not json".into() }, &cat).is_err());
 }
+
+#[test]
+fn a_sloped_lines_pcf_reads_in_datum_pipe_with_its_fall() {
+    let cat = Catalogue::builtin();
+    let mut p = examples::get("rack").unwrap();
+    let k = p.lines.iter().position(|l| l.number.contains("3001")).unwrap();
+    p.lines[k].fall = 1.0 / 200.0;
+    let text = pcf::write(&p, &cat, Some(p.lines[k].id)).unwrap();
+    let r = reader::pcf(&text).unwrap();
+    // Pipe's axes: y up. The rack run's two ends differ by its fall (18.8 m at 1:200).
+    let ys: Vec<f64> = r.nodes.iter().map(|n| n[1]).filter(|y| *y > 4.85).collect();
+    let (lo, hi) = ys.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(*y), b.max(*y)));
+    assert!((hi - lo - 0.094).abs() < 0.002, "{lo} {hi}");
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+}

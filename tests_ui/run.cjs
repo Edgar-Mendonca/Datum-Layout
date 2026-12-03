@@ -701,6 +701,23 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   check("the rack example's steel clashes with nothing", !(await ask("check")).ok.some(i => i.text.includes("steel")));
   if (shots) await shot("steel-takeoff");
 
+  // 8l. A sloped line (0.4.0): the card sets a fall; the path falls; the line list shows it.
+  await open("rack"); await settle(300);
+  st = await state();
+  const lA = st.p.lines.find(l => l.number.includes("3001"));
+  await p.click('.btabs > button:has-text("Lines")'); await settle(300);
+  await p.click(`.bbody tr.f:has-text(${JSON.stringify(lA.number)})`); await settle(400);
+  await p.selectOption(".insp select.fallsel", String(1 / 200)); await settle(700);
+  st = await state();
+  const fA = st.p.lines.find(l => l.id === lA.id);
+  const paA = st.paths.find(x => x[0] === lA.id)[1].filter(q => q[2] > 4.85);
+  check("the card's Fall makes the line fall 1:200 along the rack", Math.abs(fA.fall - 0.005) < 1e-12 && paA.length === 2 && Math.abs(paA[0][2] - paA[1][2] - 0.094) < 1e-6, JSON.stringify(paA));
+  check("the sloped line is drawn whole (no routing findings)", !st.issues.some(i => i.line === lA.id && i.kind === "routing"), JSON.stringify(st.issues.filter(i => i.line === lA.id)));
+  await p.selectOption(".insp select.falldir", "start"); await settle(600);
+  check("it can fall towards its start instead", (await state()).p.lines.find(l => l.id === lA.id).fall < 0);
+  check("the line list shows the fall", (await p.textContent(".bbody")).includes("1:200 to start"));
+  if (shots) await shot("fall");
+
   // 8f. Templates (0.2.14): an item saved as set up, placed again, deleted.
   await open("pumps"); await p.keyboard.press("Escape"); await settle(300);
   if (!(await p.$(".partsp"))) { await p.click('.flow button[data-tool="parts"]'); await settle(200); }

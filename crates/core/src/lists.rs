@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct LineRow { pub id: u32, pub number: String, pub from: String, pub to: String, pub nps: String, pub class: String, pub rating: u32, pub fluid: String, pub insulation: f64, pub length: f64, pub components: usize,
+    /// The fall (0.4.0): m per m, positive towards the line's end.
+    pub fall: f64,
     /// Empty (dry) weight of the parts that have one (kg), and how many parts have none.
     pub weight: f64, pub unweighed: usize }
 #[derive(Serialize, Clone, Debug)]
@@ -161,6 +163,7 @@ pub fn lists(p: &Project, cat: &Catalogue) -> Lists {
         out.lines.push(LineRow {
             id: l.id, number: l.number.clone(), from: end_text(p, &l.from), to: end_text(p, &l.to), nps: l.nps.clone(), class: l.class.clone(), rating: l.rating, fluid: l.fluid.clone(), insulation: l.insulation,
             length: parts.iter().map(|q| q.length).sum(),
+            fall: l.fall,
             components: parts.iter().filter(|q| !matches!(q.kind, "pipe" | "bolts")).count(),
             weight: weighed.iter().flatten().map(|w| w.0).sum::<f64>(),
             unweighed: parts.iter().zip(&weighed).filter(|(q, w)| w.is_none() && !matches!(q.kind, "support")).count(),
@@ -215,12 +218,17 @@ fn row(v: &[String]) -> String { v.iter().map(|c| cell(c)).collect::<Vec<_>>().j
 fn f(v: f64, dp: usize) -> String { format!("{v:.dp$}") }
 
 /// A list as CSV text: "lines", "equipment" or "mto". Lengths in metres, positions in metres.
+/// A fall in words: "Level", or "1:200 to end" / "1:200 to start".
+pub fn fall_text(f: f64) -> String {
+    if f.abs() < 1e-9 { "Level".into() } else { format!("1:{:.0} to {}", 1.0 / f.abs(), if f > 0.0 { "end" } else { "start" }) }
+}
+
 pub fn csv(l: &Lists, kind: &str) -> Result<String, String> {
     let mut s = String::new();
     match kind {
         "lines" => {
-            s += &row(&["Line number", "From", "To", "Size (in)", "Class", "Rating", "Fluid", "Insulation (mm)", "Length (m)", "Components", "Empty weight (kg)", "Parts without a weight"].map(String::from));
-            for r in &l.lines { s += &row(&[r.number.clone(), r.from.clone(), r.to.clone(), r.nps.clone(), r.class.clone(), r.rating.to_string(), r.fluid.clone(), f(r.insulation * 1000.0, 0), f(r.length, 3), r.components.to_string(), f(r.weight, 1), r.unweighed.to_string()]); }
+            s += &row(&["Line number", "From", "To", "Size (in)", "Class", "Rating", "Fluid", "Insulation (mm)", "Length (m)", "Fall", "Components", "Empty weight (kg)", "Parts without a weight"].map(String::from));
+            for r in &l.lines { s += &row(&[r.number.clone(), r.from.clone(), r.to.clone(), r.nps.clone(), r.class.clone(), r.rating.to_string(), r.fluid.clone(), f(r.insulation * 1000.0, 0), f(r.length, 3), fall_text(r.fall), r.components.to_string(), f(r.weight, 1), r.unweighed.to_string()]); }
         }
         "steel" => {
             s += &row(&["Section", "Family", "Members", "Length (m)", "kg/m", "Weight (kg)", "In"].map(String::from));

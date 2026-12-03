@@ -287,6 +287,11 @@ const StairInsp = (p: { s: Stair }) => {
   </>);
 };
 
+/** Falls offered for a line (m per m): level, then 1:1000 to 1:50. */
+const FALLS = [0, 1 / 1000, 1 / 500, 1 / 200, 1 / 100, 1 / 50];
+/** A fall in words for the lists. */
+const fallText = (f: number) => Math.abs(f) < 1e-9 ? "Level" : `1:${Math.round(1 / Math.abs(f))} to ${f > 0 ? "end" : "start"}`;
+
 const LineInsp = (p: { l: Line }) => {
   const set = (l: Partial<Line>) => act({ SetLine: { ...p.l, ...l } });
   const len = () => (out()?.paths.find(x => x[0] === p.l.id)?.[1] ?? []).reduce((s, q, i, a) => i ? s + Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1], q[2] - a[i - 1][2]) : 0, 0);
@@ -302,6 +307,13 @@ const LineInsp = (p: { l: Line }) => {
       <Row l="Flange rating"><select onChange={e => set({ rating: +e.currentTarget.value })}><For each={RATINGS}>{r => <option value={r} selected={p.l.rating === r}>Class {r}</option>}</For></select></Row>
       <Row l="Fluid code"><input value={p.l.fluid} onChange={e => set({ fluid: e.currentTarget.value })} /></Row>
       <Row l="Insulation" h="insulation"><NumIn q="dim" v={p.l.insulation} min={0} set={v => set({ insulation: v })} /></Row>
+      <Row l="Fall" h="fall"><span class="pair">
+        <select class="fallsel" onChange={e => { const v = +e.currentTarget.value; set({ fall: p.l.fall < 0 ? -v : v }); }}>
+          <For each={FALLS}>{f => <option value={f} selected={Math.abs(Math.abs(p.l.fall) - f) < 1e-9}>{f ? `1:${Math.round(1 / f)}` : "Level"}</option>}</For>
+          <Show when={p.l.fall && !FALLS.some(f => Math.abs(Math.abs(p.l.fall) - f) < 1e-9)}><option selected value={Math.abs(p.l.fall)}>1:{Math.round(1 / Math.abs(p.l.fall))}</option></Show>
+        </select>
+        <Show when={p.l.fall}><select class="falldir" onChange={e => set({ fall: Math.abs(p.l.fall) * (e.currentTarget.value === "start" ? -1 : 1) })}><option value="end" selected={p.l.fall > 0}>to its end</option><option value="start" selected={p.l.fall < 0}>to its start</option></select></Show>
+      </span></Row>
       <Row l="Elbows" h="elbows"><select onChange={e => set({ radius: e.currentTarget.value as any })}><option value="long" selected={p.l.radius === "long"}>Long radius</option><option value="short" selected={p.l.radius === "short"}>Short radius</option></select></Row>
     </div>
     <h4>Ends <Help k="ends" /></h4>
@@ -446,8 +458,8 @@ export const BottomPanel = () => {
       <Show when={bottomOpen()}>
       <div class="bbody">
         <Show when={bottom() === "lines"}>
-          <table class="tbl lst"><thead><tr><th>Line number</th><th>From</th><th>To</th><th>Size</th><th>Class</th><th>Fluid</th><th class="r">Length ({unit("len")})</th><th class="r">Components</th><th class="r" title="Empty (dry) weight of pipe, fittings, flanges and valves that have a weight in the catalogue">Weight ({unit("mass")})</th></tr></thead><tbody>
-            <For each={lists()?.lines ?? []} fallback={<tr><td colSpan={9} class="muted">No lines yet: Piping › Route Line, then click a nozzle and the corners.</td></tr>}>{r => <tr class="f" classList={{ on: selLine()?.id === r.id }} onClick={() => setSel({ kind: "line", id: r.id })}><td>{r.number || <i class="muted">no number</i>}</td><td>{r.from}</td><td>{r.to}</td><td>{inch(r.nps)}</td><td>{r.class} / {r.rating}</td><td>{r.fluid}</td><td class="r mono">{toU("len", r.length).toFixed(2)}</td><td class="r mono">{r.components}</td><td class="r mono" title={r.unweighed ? `${r.unweighed} part${r.unweighed === 1 ? "" : "s"} (gaskets, bolts, caps or valves without a catalogue weight) not included` : "Every part included"}>{toU("mass", r.weight).toFixed(0)}{r.unweighed ? "+" : ""}</td></tr>}</For>
+          <table class="tbl lst"><thead><tr><th>Line number</th><th>From</th><th>To</th><th>Size</th><th>Class</th><th>Fluid</th><th class="r">Length ({unit("len")})</th><th>Fall</th><th class="r">Components</th><th class="r" title="Empty (dry) weight of pipe, fittings, flanges and valves that have a weight in the catalogue">Weight ({unit("mass")})</th></tr></thead><tbody>
+            <For each={lists()?.lines ?? []} fallback={<tr><td colSpan={10} class="muted">No lines yet: Piping › Route Line, then click a nozzle and the corners.</td></tr>}>{r => <tr class="f" classList={{ on: selLine()?.id === r.id }} onClick={() => setSel({ kind: "line", id: r.id })}><td>{r.number || <i class="muted">no number</i>}</td><td>{r.from}</td><td>{r.to}</td><td>{inch(r.nps)}</td><td>{r.class} / {r.rating}</td><td>{r.fluid}</td><td class="r mono">{toU("len", r.length).toFixed(2)}</td><td class="mono">{fallText(r.fall ?? 0)}</td><td class="r mono">{r.components}</td><td class="r mono" title={r.unweighed ? `${r.unweighed} part${r.unweighed === 1 ? "" : "s"} (gaskets, bolts, caps or valves without a catalogue weight) not included` : "Every part included"}>{toU("mass", r.weight).toFixed(0)}{r.unweighed ? "+" : ""}</td></tr>}</For>
           </tbody></table>
         </Show>
         <Show when={bottom() === "mto"}>

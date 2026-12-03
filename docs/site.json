@@ -115,7 +115,7 @@
       "title": "Routing",
       "when": "Now",
       "items": [
-        "Sloped lines",
+        "Sloped lines: a fall per line, taken up by its vertical legs, in the PCF for Datum Pipe (0.4.0)",
         "Route Again that avoids clashes",
         "Auto-route between two nozzles, along racks",
         "Nozzles moved and turned in 3D",

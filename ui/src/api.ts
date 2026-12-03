@@ -26,7 +26,7 @@ export type SupportKind = "rest" | "guide" | "stop" | "anchor";
 export const SUPPORTS: [SupportKind, string][] = [["rest", "Rest (shoe)"], ["guide", "Guide"], ["stop", "Line stop"], ["anchor", "Anchor"]];
 export type Flat = "none" | "top" | "bottom";
 export interface Item { id: number; uid: string; kind: ItemKind; seg: number; at: number; nps2: string; dir: V3; tag: string; support: SupportKind; flat: Flat }
-export interface Line { id: number; uid: string; number: string; nps: string; class: string; rating: number; fluid: string; insulation: number; radius: "long" | "short"; from: End; to: End; pts: V3[]; items: Item[]; area: number }
+export interface Line { id: number; uid: string; number: string; nps: string; class: string; rating: number; fluid: string; insulation: number; radius: "long" | "short"; from: End; to: End; pts: V3[]; items: Item[]; area: number; fall: number }
 export interface Settings { clearance: number; nps: string; class: string; rating: number }
 export interface Project { format: number; app: string; name: string; notes: string; plant: string; unit: string; units: "SI" | "US"; plot: Plot; areas: Area[]; equipment: Equipment[]; lines: Line[]; settings: Settings; next: number; views: SavedView[]; line_list: ListedLine[]; steel: Member[]; racks: Rack[]; decks: Deck[]; stairs: Stair[] }
 export type MemberRole = "column" | "beam" | "brace";
@@ -64,7 +64,7 @@ export interface Catalogue { pipes: PipeRow[]; fittings: any[]; flanges: any[]; 
 export interface Template { name: string; equip: Equipment; origin: string }
 export interface CatalogueOut { own?: string[]; base?: string[]; cat: Catalogue; fields: [EquipKind, string, [string, string][]][] }
 
-export interface LineRow { id: number; number: string; from: string; to: string; nps: string; class: string; rating: number; fluid: string; insulation: number; length: number; components: number; weight: number; unweighed: number }
+export interface LineRow { id: number; number: string; from: string; to: string; nps: string; class: string; rating: number; fluid: string; insulation: number; length: number; fall: number; components: number; weight: number; unweighed: number }
 export interface NozzleRow { tag: string; nps: string; rating: number; facing: string; service: string; at: V3; dir: V3; line: string }
 export interface EquipRow { id: number; tag: string; kind: string; at: V3; rot: number; sizes: [string, number][]; data: [string, string][]; nozzles: NozzleRow[] }
 export interface MtoRow { line: string; group: string; what: string; nps: string; qty: number; unit: string; unit_kg: number | null; kg: number | null; est: boolean }
