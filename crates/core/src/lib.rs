@@ -5,6 +5,7 @@
 
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop, clippy::manual_is_multiple_of)]
 
+pub mod autoroute;
 pub mod catalogue;
 pub mod checks;
 pub mod doc;

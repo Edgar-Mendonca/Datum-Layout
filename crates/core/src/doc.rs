@@ -265,6 +265,24 @@ fn group(p: &mut Project, ids: &[u32], pt: impl Fn(P3) -> P3, dir: impl Fn(P3) -
 }
 
 /// How far a route leaves a nozzle before it turns: flange, reducer and elbow, to 50 mm.
+/// Gives a line new points and puts each of its components back on it: where it was, or at the
+/// nearest free place on any run.
+fn set_route(p: &mut Project, cat: &Catalogue, line: u32, pts: Vec<P3>) -> Result<(), String> {
+    let lm = line_mut(p, line)?;
+    let segs = pts.len() - 1;
+    lm.pts = pts;
+    for it in &mut lm.items { it.seg = it.seg.min(segs - 1); }
+    let fresh = lm.clone();
+    let placed: std::collections::HashSet<u32> = route::build_line(p, cat, &fresh).iter().map(|q| q.item).collect();
+    for it in fresh.items.iter().filter(|it| !placed.contains(&it.id)) {
+        let nps = route::size_at(&fresh, it.seg, it.at);
+        let len = route::item_len(cat, &fresh, it, &nps);
+        let best = (0..segs).filter_map(|s| route::free_place(p, cat, &fresh, s, if s == it.seg { it.at } else { 0.0 }, len, 0.01, it.id).map(|at| (s, at))).min_by_key(|(s, _)| s.abs_diff(it.seg));
+        if let Some((s, at)) = best { if let Some(x) = line_mut(p, line)?.items.iter_mut().find(|x| x.id == it.id) { x.seg = s; x.at = at; } }
+    }
+    Ok(())
+}
+
 pub fn lead_for(cat: &Catalogue, nps: &str, rating: u32) -> f64 {
     let od = cat.od(nps);
     let lr = cat.fitting(nps).map(|f| f.elbow_lr).unwrap_or(od * 1.5);
@@ -821,18 +839,24 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             let s1 = b.map(|x| (x.p, Some(x.d))).unwrap_or((l.pts[n - 1], None));
             let pts = route::orthogonal(s0, &via, s1, lead_for(cat, &l.nps, l.rating));
             if pts.len() < 2 { return Err("The line's ends are at the same point.".into()); }
-            let lm = line_mut(p, line)?;
-            let segs = pts.len() - 1;
-            lm.pts = pts;
-            for it in &mut lm.items { it.seg = it.seg.min(segs - 1); }
-            let fresh = lm.clone();
-            let placed: std::collections::HashSet<u32> = route::build_line(p, cat, &fresh).iter().map(|q| q.item).collect();
-            for it in fresh.items.iter().filter(|it| !placed.contains(&it.id)) {
-                let nps = route::size_at(&fresh, it.seg, it.at);
-                let len = route::item_len(cat, &fresh, it, &nps);
-                // The nearest free place on any run.
-                let best = (0..segs).filter_map(|s| route::free_place(p, cat, &fresh, s, if s == it.seg { it.at } else { 0.0 }, len, 0.01, it.id).map(|at| (s, at))).min_by_key(|(s, _)| s.abs_diff(it.seg));
-                if let Some((s, at)) = best { if let Some(x) = line_mut(p, line)?.items.iter_mut().find(|x| x.id == it.id) { x.seg = s; x.at = at; } }
+            set_route(p, cat, line, pts)?;
+            // Still clashing: round what it crosses (0.4.1), keeping its ends and its leads.
+            // The detour is kept only if it clears clashes and draws as well as the square route.
+            let score = |p: &Project| {
+                let b = route::build(p, cat);
+                let clashes = crate::checks::clashes(p, &b).iter().filter(|i| i.kind == "clash" && (i.line == line || i.line2 == line)).count();
+                // Routing findings and design rules (a support left with nothing under it).
+                let routing = b.issues.iter().filter(|i| i.line == line).count() + crate::checks::design_rules(p, cat, &b).iter().filter(|i| i.line == line).count();
+                (clashes, routing, b)
+            };
+            let (clashes, routing, b) = score(p);
+            if clashes > 0 {
+                let l = p.line(line).ok_or("That line no longer exists.")?.clone();
+                if let Some(pts) = crate::autoroute::reroute(p, cat, &b, &l, lead_for(cat, &l.nps, l.rating)).filter(|v| v.len() >= 2) {
+                    set_route(p, cat, line, pts)?;
+                    let (c2, r2, _) = score(p);
+                    if c2 >= clashes || r2 > routing { *line_mut(p, line)? = l; }
+                }
             }
         }
         Op::MoveGroup { ids, delta } => {

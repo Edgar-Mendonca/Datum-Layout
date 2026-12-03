@@ -1,5 +1,20 @@
 # What's new in Datum Layout
 
+## 0.4.1 — 2026-12-03
+Route Again goes round what a line clashes with.
+
+- **Route Again** (Piping, or the new **Route again** button beside a pipe clash in the Clashes list; of two pipes the button moves the smaller) still squares the line to its nozzles and tees first. If the line then still clashes with equipment, steel, platforms or another line, it is routed round them.
+- **How the new route is found:**
+  - it is square and leaves and arrives along each nozzle's own run;
+  - it keeps the clearance plus the flange radius and the insulation;
+  - its turns are always far enough apart for their elbows;
+  - it has as few bends as it can.
+- **The line keeps its components:** valves and supports go back on the new route, where they were or at the nearest free place.
+- **A detour is kept only if it is better:** it must clear clashes without adding routing problems or design-rule findings, such as a support left with nothing under it. Otherwise the squared route stays, and the message says how many clashes are left.
+- **In the "Find the clashes" example**, Route again takes the utility line round line A. Line B stays over vessel V-303: the only way round leaves the rack and its supports with nothing under them, so moving the vessel is the fix. The drain 10 mm above the ground stays reported too.
+
+Next: auto-route between two nozzles, along racks (0.4.2).
+
 ## 0.4.0 — 2026-12-03
 Sloped lines. The first step of 0.4, routing.
 

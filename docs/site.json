@@ -116,7 +116,7 @@
       "when": "Now",
       "items": [
         "Sloped lines: a fall per line, taken up by its vertical legs, in the PCF for Datum Pipe (0.4.0)",
-        "Route Again that avoids clashes",
+        "Route Again goes round what a line clashes with, keeping its valves and supports (0.4.1)",
         "Auto-route between two nozzles, along racks",
         "Nozzles moved and turned in 3D",
         "Line spacing on racks"

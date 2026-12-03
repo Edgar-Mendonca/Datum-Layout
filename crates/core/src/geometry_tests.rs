@@ -900,3 +900,28 @@ fn a_sloped_line_falls_along_the_rack_with_its_fittings_joined() {
     let iss = build(&p, &cat).issues;
     assert!(iss.iter().any(|i| i.text.contains("nowhere to go")), "{iss:?}");
 }
+
+#[test]
+fn route_again_takes_a_line_round_what_it_clashes_with() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(crate::examples::get("clashes").unwrap());
+    let id = |d: &Doc, n: &str| d.p.lines.iter().find(|l| l.number.contains(n)).unwrap().id;
+    let on = |d: &Doc, line: u32| { let b = build(&d.p, &cat); crate::checks::clashes(&d.p, &b).into_iter().filter(|i| i.line == line || i.line2 == line).map(|i| i.text).collect::<Vec<_>>() };
+    // The utility line laid across line A goes round it.
+    let line = id(&d, "U-3004");
+    assert!(!on(&d, line).is_empty(), "it clashes to begin with");
+    d.apply(Op::Reroute { line }, &cat).unwrap();
+    assert!(on(&d, line).is_empty(), "{:?}", on(&d, line));
+    let b = build(&d.p, &cat);
+    assert!(!b.issues.iter().any(|i| i.line == line), "{:?}", b.issues);
+    joints_ok(&b);
+    // Line B over vessel V-303: the only way round leaves the rack and its supports with nothing
+    // under them, so the route stays as it was (the vessel is what to move).
+    let lb = id(&d, "3002");
+    let was = d.p.line(lb).unwrap().pts.clone();
+    d.apply(Op::Reroute { line: lb }, &cat).unwrap();
+    assert_eq!(d.p.line(lb).unwrap().pts, was);
+    assert!(on(&d, lb).iter().any(|t| t.contains("V-303")));
+    // The drain that ends 10 mm above the ground is not a clash a route can go round: it stays.
+    assert!(crate::checks::clashes(&d.p, &build(&d.p, &cat)).iter().any(|i| i.text.starts_with("Pipe–ground")));
+}

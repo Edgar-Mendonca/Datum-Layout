@@ -254,7 +254,16 @@ export const C = {
   step: (up: boolean) => { const l = selLine(); if (!l) return toast("Select a line first."); const i = NPS.indexOf(l.nps) + (up ? 1 : -1); if (i >= 0 && i < NPS.length) C.resize(NPS[i]); },
   radius: (r: "long" | "short") => { const l = selLine(); if (l) act({ SetLine: { ...l, radius: r } }); },
   term: (start: boolean, term: "open" | "cap" | "blind") => { const l = selLine(); if (l) act({ SetTerm: { line: l.id, start, term } }); },
-  reroute: () => { const l = selLine(); if (!l) return toast("Select a line first."); act({ Reroute: { line: l.id } }).then(o => o && toast(`${l.number || "The line"} routed square again.`, true)); },
+  reroute: () => { const l = selLine(); if (!l) return toast("Select a line first."); C.rerouteLine(l.id); },
+  /** Routes a line again (0.4.1): square to its ends, and round what it clashes with where a way is found. */
+  rerouteLine: async (id: number) => {
+    const l = project()?.lines.find(x => x.id === id); if (!l) return;
+    const o = await act({ Reroute: { line: id } }); if (!o) return;
+    const all = await call<Issue[]>("check") ?? [];
+    const left = all.filter(i => i.kind === "clash" && (i.line === id || i.line2 === id));
+    setChecked(all); setCheckStale(false);
+    toast(left.length ? `${l.number || "The line"} routed square again; ${left.length} clash${left.length === 1 ? "" : "es"} left that no route round could clear.` : `${l.number || "The line"} routed again, clear of what it crossed.`, !left.length);
+  },
   elevation: (dz: number) => { setElev(Math.round((elev() + dz) * 1000) / 1000); },
 
   // ---------- checks and lists ----------

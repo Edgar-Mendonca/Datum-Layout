@@ -718,6 +718,20 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   check("the line list shows the fall", (await p.textContent(".bbody")).includes("1:200 to start"));
   if (shots) await shot("fall");
 
+  // 8m. Route Again round a clash (0.4.1): the clash list's button takes line B round V-303.
+  await open("clashes"); await settle(300);
+  await p.click('.tabs > button:has-text("Check")'); await p.click('.ribbon .rb:has-text("Check") >> nth=0'); await settle(1500);
+  await p.click('.btabs > button:has-text("Clashes")'); await settle(300);
+  const util = p.locator('.bbody tr.f:has-text("U-3004") button.reroute');
+  check("a pipe clash has a Route again button", await util.count() === 1);
+  await util.click(); await settle(2000);
+  const after41 = (await ask("check")).ok.filter(i => i.kind === "clash");
+  check("Route again takes the utility line round line A and the list updates", !after41.some(i => i.text.includes("U-3004")) && (await p.$$(".bbody tr.f")).length === after41.length, JSON.stringify(after41.map(i => i.text)));
+  // Line B over V-303 has no way round that keeps its supports on the rack: it stays, and says so.
+  await p.click('.bbody tr.f:has-text("V-303") button.reroute'); await settle(2000);
+  check("a detour that would leave supports with nothing under them is not taken", (await ask("check")).ok.some(i => i.text.includes("V-303")) && (await p.textContent("#toast").catch(() => "")).includes("left"));
+  if (shots) await shot("reroute");
+
   // 8f. Templates (0.2.14): an item saved as set up, placed again, deleted.
   await open("pumps"); await p.keyboard.press("Escape"); await settle(300);
   if (!(await p.$(".partsp"))) { await p.click('.flow button[data-tool="parts"]'); await settle(200); }

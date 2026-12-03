@@ -421,8 +421,15 @@ export const Inspector = () => {
 const [lists, setLists] = createSignal<Lists | null>(null);
 export const refreshLists = async () => { const l = await call<Lists>("lists"); if (l) setLists(l); };
 
+/** The line a clash's Route again moves: of two pipes, the smaller (the larger is the harder to move). */
+const moves = (i: Issue): number => {
+  const ls = project()?.lines ?? [];
+  const a = ls.find(l => l.id === i.line), b = i.line2 ? ls.find(l => l.id === i.line2) : undefined;
+  return a && b && NPS.indexOf(b.nps) < NPS.indexOf(a.nps) ? b.id : i.line;
+};
 const IssueRow = (p: { i: Issue }) => (
-  <tr class="f" onClick={() => C.goto(p.i)}><td><span class={`sev ${p.i.kind}`}>{({ clash: "Clash", routing: "Routing", open: "Open end", mismatch: "Mismatch", class: "Class", number: "Number", list: "Line list", rule: "Design rule" } as any)[p.i.kind]}</span></td><td>{p.i.text}</td><td class="r mono muted">{p.i.at.map(v => toU("coord", v).toFixed(2)).join(", ")}</td></tr>
+  <tr class="f" onClick={() => C.goto(p.i)}><td><span class={`sev ${p.i.kind}`}>{({ clash: "Clash", routing: "Routing", open: "Open end", mismatch: "Mismatch", class: "Class", number: "Number", list: "Line list", rule: "Design rule" } as any)[p.i.kind]}</span></td><td>{p.i.text}</td><td class="r mono muted">{p.i.at.map(v => toU("coord", v).toFixed(2)).join(", ")}</td>
+    <td class="r"><Show when={p.i.kind === "clash" && p.i.line && !p.i.text.startsWith("Pipe–ground")}><button class="btn sm reroute" title={`Route ${project()?.lines.find(l => l.id === moves(p.i))?.number || "the line"} again, square and round what it clashes with`} onClick={e => { e.stopPropagation(); C.rerouteLine(moves(p.i)); }}>Route again</button></Show></td></tr>
 );
 
 export const BottomPanel = () => {
