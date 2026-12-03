@@ -118,7 +118,7 @@
         "Sloped lines: a fall per line, taken up by its vertical legs, in the PCF for Datum Pipe (0.4.0)",
         "Route Again goes round what a line clashes with, keeping its valves and supports (0.4.1)",
         "Auto-route between two nozzles, along racks, with rests on the bents (0.4.2)",
-        "Nozzles moved and turned in 3D",
+        "Nozzles moved and turned in 3D, and a line started from a nozzle (0.4.3)",
         "Line spacing on racks"
       ]
     },

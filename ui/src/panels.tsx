@@ -181,6 +181,8 @@ const EquipInsp = (p: { e: Equipment }) => {
           <Row l="Face position (in the item's own axes)"><V3In v={n.pos} set={v => setN(i(), { pos: v })} labels={["X", "Y", "Z"]} /></Row>
           <Row l="Facing direction"><select onChange={e => { const d = dirs.find(x => x[0] === e.currentTarget.value); if (d) setN(i(), { dir: d[1] }); }}><For each={dirs}>{d => <option selected={dirKey(n.dir) === d[0]}>{d[0]}</option>}</For><Show when={dirKey(n.dir) === "Other"}><option selected>Other</option></Show></select></Row>
           <Row l="Projection (shell to face)"><NumIn q="dim" v={n.proj} min={0} set={v => setN(i(), { proj: v })} /></Row>
+          <Show when={PLATFORM_KINDS.includes(p.e.kind) && Math.abs(n.dir[2]) < 0.7}><Row l="Turn round the shell"><span class="pair"><button class="btn sm nturn" onClick={() => act({ MoveNozzle: { equip: p.e.id, nozzle: n.tag, turn: -45, rise: 0, out: 0 } })}>45° clockwise</button><button class="btn sm nturn" onClick={() => act({ MoveNozzle: { equip: p.e.id, nozzle: n.tag, turn: 45, rise: 0, out: 0 } })}>45° anticlockwise</button></span></Row></Show>
+          <p class="muted iwhat">In the 3D view, drag the selected nozzle's arrows: up, out, or round the shell. Its lines follow; one left skewed is routed again.</p>
         </td></tr></Show>
       </>}</For>
     </tbody></table>

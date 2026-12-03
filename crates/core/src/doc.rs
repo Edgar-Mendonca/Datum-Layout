@@ -35,6 +35,10 @@ pub enum Op {
     SetArea(Area),
     /// A new line routed orthogonally from one end through the via points to the other.
     Route { from: RouteEnd, via: Vec<P3>, to: RouteEnd, nps: Option<String> },
+    /// Moves a nozzle (0.4.3): `turn` degrees round a round shell's axis (it stays on the shell,
+    /// facing out), `rise` metres up, `out` metres further from the shell. Its lines follow; a
+    /// line whose run no longer leaves it square is routed again.
+    MoveNozzle { equip: u32, nozzle: String, turn: f64, rise: f64, out: f64 },
     /// A new line between two ends routed by the engine (0.4.2): round what is in the way, along
     /// a pipe rack's tier where one is near, with rests on the bents it crosses.
     AutoRoute { from: RouteEnd, to: RouteEnd, nps: Option<String> },
@@ -301,10 +305,32 @@ fn rests_on_bents(p: &mut Project, cat: &Catalogue, line: u32) {
 /// Gives a line new points and puts each of its components back on it: where it was, or at the
 /// nearest free place on any run.
 fn set_route(p: &mut Project, cat: &Catalogue, line: u32, pts: Vec<P3>) -> Result<(), String> {
+    // Where each component is now, in the plant.
+    let old = p.line(line).ok_or("That line no longer exists.")?.clone();
+    let old_path = route::path(p, cat, &old);
+    let at_of = |seg: usize, at: f64| -> Option<P3> { let (a, b) = (*old_path.get(seg)?, *old_path.get(seg + 1)?); Some(add(a, mul(unit(sub(b, a)), at))) };
+    let was: Vec<Option<P3>> = old.items.iter().map(|it| at_of(it.seg, it.at)).collect();
     let lm = line_mut(p, line)?;
     let segs = pts.len() - 1;
     lm.pts = pts;
     for it in &mut lm.items { it.seg = it.seg.min(segs - 1); }
+    // Each goes back to the nearest point of the new route to where it was (the runs are
+    // numbered afresh, so a run's number alone would put it somewhere else).
+    let new_path = route::path(p, cat, p.line(line).ok_or("That line no longer exists.")?);
+    let lm = line_mut(p, line)?;
+    for (it, w) in lm.items.iter_mut().zip(&was) {
+        let Some(w) = w else { continue };
+        let mut best = (f64::INFINITY, it.seg, it.at);
+        for s in 0..new_path.len().saturating_sub(1) {
+            let (a, b) = (new_path[s], new_path[s + 1]);
+            let l = norm(sub(b, a));
+            if l < 1e-9 { continue; }
+            let t = dot(sub(*w, a), unit(sub(b, a))).clamp(0.0, l);
+            let d = norm(sub(add(a, mul(unit(sub(b, a)), t)), *w));
+            if d < best.0 - 1e-9 { best = (d, s, t); }
+        }
+        if best.0.is_finite() { it.seg = best.1; it.at = best.2; }
+    }
     let fresh = lm.clone();
     let placed: std::collections::HashSet<u32> = route::build_line(p, cat, &fresh).iter().map(|q| q.item).collect();
     for it in fresh.items.iter().filter(|it| !placed.contains(&it.id)) {
@@ -661,6 +687,35 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             p.areas.push(a);
         }
         Op::SetArea(a) => { let id = a.id; *p.areas.iter_mut().find(|x| x.id == id).ok_or("That area no longer exists.")? = a; }
+        Op::MoveNozzle { equip, nozzle, turn, rise, out } => {
+            let mut e = p.equip(equip).ok_or("That equipment item no longer exists.")?.clone();
+            let round = crate::equipment::shell_radius(&e).is_some();
+            let n = e.nozzles.iter_mut().find(|n| n.tag == nozzle).ok_or("That nozzle no longer exists.")?;
+            if turn.abs() > 1e-9 {
+                if !round { return Err("Only a nozzle on a round shell (a vertical vessel, column, agitated vessel or tank) turns round it; move this one with its position on the card.".into()); }
+                if n.dir[2].abs() > 0.7 { return Err("A nozzle on a head faces up or down: move it with its position on the card.".into()); }
+                n.pos = crate::parts::rot_z(n.pos, turn);
+                n.dir = crate::parts::rot_z(n.dir, turn);
+            }
+            n.pos[2] += rise;
+            if n.pos[2] < 0.1 { return Err("That puts the nozzle below the item's base.".into()); }
+            if out.abs() > 1e-9 {
+                if n.proj + out < 0.05 { return Err("A nozzle needs at least 50 mm from the shell to its face.".into()); }
+                n.proj += out;
+                n.pos = add(n.pos, mul(n.dir, out));
+            }
+            let skew = |p: &Project| -> std::collections::BTreeSet<u32> { route::build(p, cat).issues.iter().filter(|i| i.text.contains("square")).map(|i| i.line).collect() };
+            let before = skew(p);
+            apply(p, Op::SetEquipment(e), cat, created)?;
+            follow_ends(p, cat);
+            // A turned nozzle leaves its line's first run skewed, and a line rerouted moves the tees
+            // its branches hang on: route each line the move skewed again (a few passes).
+            for _ in 0..3 {
+                let now: Vec<u32> = skew(p).into_iter().filter(|l| !before.contains(l)).collect();
+                if now.is_empty() { break; }
+                for line in now { apply(p, Op::Reroute { line }, cat, created)?; follow_ends(p, cat); }
+            }
+        }
         Op::AutoRoute { from, to, nps } => {
             let port_of = |e: &RouteEnd| -> Result<(P3, Option<P3>, Option<String>), String> {
                 let me = match e {

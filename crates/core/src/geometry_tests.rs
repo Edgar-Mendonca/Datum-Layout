@@ -955,3 +955,39 @@ fn auto_route_takes_a_line_between_two_nozzles_along_the_rack() {
     assert!(rests >= 2, "{rests} rests");
     assert!(!crate::checks::design_rules(&d.p, &cat, &b).iter().any(|i| i.line == id), "{:?}", crate::checks::design_rules(&d.p, &cat, &b));
 }
+
+#[test]
+fn a_nozzle_turns_round_its_shell_and_its_line_follows() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(crate::examples::get("rack").unwrap());
+    let v1 = d.p.equipment.iter().find(|e| e.tag == "V-301").unwrap().clone();
+    let n = v1.nozzles.iter().find(|n| n.tag == "N2").unwrap().clone();
+    let r = (n.pos[0].powi(2) + n.pos[1].powi(2)).sqrt();
+    // Up 0.3 m: the face rises, still on the shell; its line follows.
+    d.apply(Op::MoveNozzle { equip: v1.id, nozzle: "N2".into(), turn: 0.0, rise: 0.3, out: 0.0 }, &cat).unwrap();
+    let n2 = d.p.equip(v1.id).unwrap().nozzles.iter().find(|x| x.tag == "N2").unwrap().clone();
+    assert!((n2.pos[2] - n.pos[2] - 0.3).abs() < 1e-12);
+    let b = build(&d.p, &cat);
+    assert!(b.issues.is_empty(), "{:?}", b.issues);
+    // Turned 90° round the shell (from east to north): same radius, facing out, and the line
+    // routed square to it again.
+    d.apply(Op::MoveNozzle { equip: v1.id, nozzle: "N2".into(), turn: -90.0, rise: 0.0, out: 0.0 }, &cat).unwrap();
+    let n3 = d.p.equip(v1.id).unwrap().nozzles.iter().find(|x| x.tag == "N2").unwrap().clone();
+    assert!(((n3.pos[0].powi(2) + n3.pos[1].powi(2)).sqrt() - r).abs() < 1e-9);
+    assert!(n3.dir[0].abs() < 1e-9 && (n3.dir[1] + 1.0).abs() < 1e-9, "{:?}", n3.dir);
+    let b = build(&d.p, &cat);
+    assert!(b.issues.is_empty(), "{:?}", b.issues);
+    // Its valve, tee and rests stay where they were (the rests on the rack's bents).
+    let la = d.p.lines.iter().find(|l| l.number.contains("3001")).unwrap();
+    let pts = crate::route::path(&d.p, &cat, la);
+    let xs: Vec<f64> = la.items.iter().filter(|i| i.kind == ItemKind::Support).map(|i| { let (a, b2) = (pts[i.seg], pts[i.seg + 1]); a[0] + (b2[0] - a[0]) / dist(a, b2) * i.at }).collect();
+    assert!(xs.iter().all(|x| [5.0, 11.0, 17.0, 23.0].iter().any(|b| (x - b).abs() < 1e-6)), "{xs:?}");
+    joints_ok(&b);
+    // Out 0.2 m: a longer neck, the face further out.
+    d.apply(Op::MoveNozzle { equip: v1.id, nozzle: "N2".into(), turn: 0.0, rise: 0.0, out: 0.2 }, &cat).unwrap();
+    assert!((d.p.equip(v1.id).unwrap().nozzles.iter().find(|x| x.tag == "N2").unwrap().proj - n.proj - 0.2).abs() < 1e-12);
+    // A pump's nozzle does not turn round anything.
+    let mut q = Doc::new(crate::examples::get("pumps").unwrap());
+    let pump = q.p.equipment.iter().find(|e| e.tag.starts_with("P-")).unwrap().id;
+    assert!(q.apply(Op::MoveNozzle { equip: pump, nozzle: "D".into(), turn: 10.0, rise: 0.0, out: 0.0 }, &cat).is_err());
+}

@@ -755,6 +755,30 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   check("the auto-routed line draws whole", !st.issues.some(i => auto && i.line === auto.id && i.kind === "routing"), JSON.stringify(st.issues.filter(i => auto && i.line === auto.id)));
   if (shots) await shot("autoroute");
 
+  // 8o. Nozzles (0.4.3): turned round the shell from the card; its line routed square again;
+  // right-click a free nozzle to start a line from it.
+  await open("rack"); await settle(300);
+  st = await state();
+  const v301 = st.p.equipment.find(e => e.tag === "V-301");
+  await p.click(`.tree .ti[data-id="${v301.id}"]`); await settle(300);
+  await p.click('.insp .itabs button:has-text("Nozzles")'); await settle(200);
+  await p.click(`.insp .ntab tbody tr >> nth=${v301.nozzles.findIndex(n => n.tag === "N2")}`); await settle(300);
+  for (let i = 0; i < 2; i++) { await p.click('.insp .nturn:has-text("clockwise") >> nth=0'); await settle(900); }
+  st = await state();
+  const n2 = st.p.equipment.find(e => e.id === v301.id).nozzles.find(n => n.tag === "N2");
+  check("two 45° turns on the card take N2 round the shell to face south", Math.abs(n2.dir[1] + 1) < 1e-6 && Math.abs(Math.hypot(n2.pos[0], n2.pos[1]) - Math.hypot(...v301.nozzles.find(n => n.tag === "N2").pos.slice(0, 2))) < 1e-6, JSON.stringify(n2));
+  check("its line follows, square, with its valve and tee drawn where they were", !st.issues.some(i => i.kind === "routing"), JSON.stringify(st.issues.map(i => i.text)));
+  await p.keyboard.press("Escape"); await settle(200);
+  const n1 = (await ask("scene")).ok.ports.find(x => x.kind === "nozzle" && x.equip === v301.id && x.tag === "N1");
+  const sn1 = await screenOf(n1.p);
+  await p.mouse.click(sn1.x, sn1.y, { button: "right" }); await settle(300);
+  const routeFrom = p.locator('.menu button:has-text("Route a line from N1"), .menu :text("Route a line from N1")').first();
+  check("right-clicking a nozzle offers Route a line from it", await routeFrom.count() === 1);
+  if (await routeFrom.count()) { await routeFrom.click(); await settle(300); }
+  check("which starts the route at that nozzle", (await p.textContent(".hintslot, .status").catch(() => "")).includes("corner") || (await p.$$eval(".toolhint", els => els.map(e => e.textContent).join(" "))).includes("corner"));
+  await p.keyboard.press("Escape"); await settle(200);
+  if (shots) await shot("nozzle-turn");
+
   // 8f. Templates (0.2.14): an item saved as set up, placed again, deleted.
   await open("pumps"); await p.keyboard.press("Escape"); await settle(300);
   if (!(await p.$(".partsp"))) { await p.click('.flow button[data-tool="parts"]'); await settle(200); }

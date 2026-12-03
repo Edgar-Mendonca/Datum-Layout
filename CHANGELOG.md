@@ -1,5 +1,19 @@
 # What's new in Datum Layout
 
+## 0.4.3 — 2026-12-03
+Nozzles moved and turned in 3D, and a line started from a nozzle.
+
+- **Nozzle arrows:** select a nozzle (from its item's Nozzles tab, or right-click it › Select nozzle) and drag its arrows in the 3D view:
+  - **up or down** the shell;
+  - **out**, for a longer neck;
+  - **round** a round shell (a vertical vessel, column, agitated vessel or tank), to the nearest 45° of facing.
+- **Turn buttons:** the nozzle's card has 45° clockwise and anticlockwise buttons.
+- **Lines follow.** A line left leaving its nozzle at an angle is routed again, and so is a branch whose tee the move shifted.
+- **Components stay put:** when a line is routed again (by a turn, or by Route Again), its valves, tees and rests go back to the nearest point of the new route to where they were. Before, they could land on a different run.
+- **Route a line from a nozzle:** right-click a nozzle › Route a line from N1, then click the corners as usual.
+
+Next: line spacing on racks (0.4.4).
+
 ## 0.4.2 — 2026-12-03
 Auto-route between two nozzles, along racks.
 

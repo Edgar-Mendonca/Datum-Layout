@@ -9,7 +9,7 @@ import { Portal } from "solid-js/web";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { V3, f32, u32, PartRef, PortRef, Scene, inch, ITEMS, invoke, NPS, Line, STEEL, STRUCT, Out, roleOf } from "./api";
+import { V3, f32, u32, PartRef, PortRef, Scene, inch, ITEMS, invoke, NPS, Line, STEEL, STRUCT, PLATFORM_KINDS, Out, roleOf } from "./api";
 import { scene, project, out, sel, setSel, opts, themeTick, mode, setMode, route, setRoute, elev, act, toast, focus, setFocus, openMenu, selLine, placing, setPlacing, loaded, measure, setMeasure, picked, setPicked, colourBy, hidden, isolated, section, setSection, hintSlot, checked, checkStale, steelTool, setSteelTool } from "./store";
 import { C, setFit, setStdView, setCamHook, finishRoute, branchSize } from "./cmds";
 import { fmt, toU, fromU, unit } from "./units";
@@ -393,11 +393,12 @@ export const View3D = () => {
 
   // ------------------------------------------------------------ move arrows (gizmo)
   const gizmo = new THREE.Group(), corners = new THREE.Group(); toolG.add(gizmo, corners, boxHelper);
-  let giz: { axis: V3; at: V3; kind: "equip" | "run" | "item" | "group" | "corner" } | null = null;
+  let giz: { axis: V3; at: V3; kind: "equip" | "run" | "item" | "group" | "corner" | "nozzle"; dir?: V3; tan?: V3; r?: number } | null = null;
   const buildGizmo = () => {
     gizmo.clear(); corners.clear(); giz = null;
     const s = sel(), p = project(); if (!p || mode() !== "select") return;
-    let at: V3 | null = null, axes: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], kind: "equip" | "run" | "item" | "group" | "corner" = "equip";
+    let at: V3 | null = null, axes: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], kind: "equip" | "run" | "item" | "group" | "corner" | "nozzle" = "equip";
+    let nz: { dir: V3; tan?: V3; r: number } | null = null;
     // A selected line shows its corners as dots to pick and drag.
     if (!picked().length && s && (s.kind === "line" || s.kind === "run" || s.kind === "corner")) {
       const pts = out()?.paths.find(x => x[0] === s.id)?.[1] ?? [];
@@ -425,6 +426,16 @@ export const View3D = () => {
       const u: V3 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L, (b[2] - a[2]) / L];
       at = [a[0] + u[0] * it.at, a[1] + u[1] * it.at, a[2] + u[2] * it.at]; axes = [u]; kind = "item";
     }
+    // A nozzle (0.4.3): arrows up and out, and round the shell when it is on a round one.
+    if (!g.length && s?.kind === "nozzle") {
+      const e = p.equipment.find(x => x.id === s.id), pt = sceneData?.ports.find(x => x.kind === "nozzle" && x.equip === s.id && x.tag === s.tag);
+      if (!e || !pt) return;
+      at = pt.p; kind = "nozzle";
+      const round = PLATFORM_KINDS.includes(e.kind) && Math.abs(pt.d[2]) < 0.7;
+      const tan: V3 = [-pt.d[1], pt.d[0], 0];
+      axes = round ? [tan, [0, 0, 1], pt.d] : [[0, 0, 1], pt.d];
+      nz = { dir: pt.d, tan: round ? tan : undefined, r: Math.hypot(pt.p[0] - e.pos[0], pt.p[1] - e.pos[1]) };
+    }
     if (!g.length && s?.kind === "equip") { const e = p.equipment.find(x => x.id === s.id); if (!e) return; const parts = sceneData?.parts.filter(q => q.equip === e.id) ?? []; at = [e.pos[0], e.pos[1], parts.length ? Math.max(...parts.map(q => q.hi[2])) + 0.2 : e.pos[2] + 1]; }
     if (!g.length && s?.kind === "run") {
       const pts = out()?.paths.find(x => x[0] === s.id)?.[1]; if (!pts || s.seg + 1 >= pts.length) return;
@@ -444,7 +455,7 @@ export const View3D = () => {
         gizmo.add(arr);
       }
     }
-    giz = { axis: [0, 0, 0], at, kind };
+    giz = { axis: [0, 0, 0], at, kind, dir: nz?.dir, tan: nz?.tan, r: nz?.r };
   };
   let dragAxis: { axis: V3; from: V3; start: { clientX: number; clientY: number }; delta: number } | null = null;
   /** Distance along an axis through `at` closest to the mouse ray. */
@@ -655,6 +666,18 @@ export const View3D = () => {
         if (giz?.kind === "group") { act({ MoveGroup: { ids: picked(), delta: d } }); draw(); return; }
         if (s?.kind === "equip") { const eq = project()?.equipment.find(x => x.id === s.id); if (eq) act({ SetEquipment: { ...eq, pos: [eq.pos[0] + d[0], eq.pos[1] + d[1], eq.pos[2] + d[2]] } }); }
         if (s?.kind === "run") act({ MoveRun: { line: s.id, seg: s.seg, delta: d } });
+        // A nozzle: up, out, and round its shell to the nearest 45° of facing.
+        if (s?.kind === "nozzle" && giz?.kind === "nozzle" && giz.dir) {
+          const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+          let turn = 0;
+          if (giz.tan && giz.r) {
+            const th0 = Math.atan2(giz.dir[1], giz.dir[0]) * 180 / Math.PI;
+            const th = Math.round((th0 + dot(d, giz.tan) / giz.r * 180 / Math.PI) / 45) * 45;
+            turn = th - th0;
+          }
+          const rise = d[2] * (Math.abs(giz.dir[2]) > 0.7 ? 0 : 1), out = dot(d, giz.dir);
+          if (Math.abs(turn) > 1e-6 || Math.abs(rise) > 1e-9 || Math.abs(out) > 1e-9) act({ MoveNozzle: { equip: s.id, nozzle: s.tag, turn, rise, out } });
+        }
         if (s?.kind === "item" && giz) act({ MoveItem: { line: s.line, item: s.id, at: [giz.at[0] + d[0], giz.at[1] + d[1], giz.at[2] + d[2]] } });
       }
       draw(); return;
@@ -780,7 +803,10 @@ export const View3D = () => {
       ]);
     } else {
       const pick = () => { setPicked([]); setSel({ kind: "equip", id: q.equip }); };
+      // On a nozzle: start a line from it (0.4.3).
+      const np = q.kind === "nozzle" ? sceneData?.ports.filter(x => x.kind === "nozzle" && x.equip === q.equip).sort((a, b) => Math.hypot(...[0, 1, 2].map(k => a.p[k] - at[k]) as [number, number, number]) - Math.hypot(...[0, 1, 2].map(k => b.p[k] - at[k]) as [number, number, number]))[0] : undefined;
       openMenu(e, [
+        ...(np ? [{ label: `Route a line from ${np.tag}`, icon: "route", run: () => { C.route(); setRoute({ from: { kind: "nozzle", equip: np.equip, nozzle: np.tag }, start: np.p, via: [], nps: np.nps }); buildPorts(); } }, { label: `Select nozzle ${np.tag}`, icon: "selectall", run: () => { setPicked([]); setSel({ kind: "nozzle", id: np.equip, tag: np.tag }); } }, "-" as const] : []),
         { label: "Select", icon: "selectall", run: pick },
         { label: "Move to…", icon: "measure", keys: "↑↓←→", run: () => { pick(); C.moveTo(); } },
         { label: "Turn 90°", icon: "rotate", run: () => { pick(); C.rotate(90); } },
