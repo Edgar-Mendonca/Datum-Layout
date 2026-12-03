@@ -74,9 +74,14 @@ fn axis(must: &[f64], edges: &[f64], lo: f64, hi: f64, gap: f64) -> Vec<f64> {
 /// A square route from `ask.a` to `ask.z` clear of `obst`, as corner points (ends included), or
 /// none when there is no way within reach.
 pub fn find(obst: &[Box3], ask: &Ask) -> Option<Vec<P3>> {
+    // Near the ends first; wider only when there is no way there (0.4.5).
+    [6.0, 15.0, 30.0].iter().find_map(|m| find_within(obst, ask, *m))
+}
+
+/// A route searched within `margin` of the box round its two ends.
+fn find_within(obst: &[Box3], ask: &Ask, margin: f64) -> Option<Vec<P3>> {
     let lead = |e: &End| e.d.map(|d| add(e.p, mul(d, ask.lead))).unwrap_or(e.p);
     let (s, e) = (lead(&ask.a), lead(&ask.z));
-    let margin = 6.0;
     let lo = [s[0].min(e[0]) - margin, s[1].min(e[1]) - margin, ask.ground + 0.05];
     let hi = [s[0].max(e[0]) + margin, s[1].max(e[1]) + margin, s[2].max(e[2]) + margin];
     let near: Vec<&Box3> = obst.iter().filter(|o| (0..3).all(|k| o.1[k] >= lo[k] && o.0[k] <= hi[k])).collect();
@@ -217,6 +222,16 @@ pub fn between(p: &Project, cat: &Catalogue, b: &Built, a: End, z: End, nps: &st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_route_looks_further_when_there_is_no_way_close_by() {
+        // A wall 20 m wide between the ends: round it means going 10 m out to the side.
+        let obst = vec![([4.0, -10.0, 0.0], [6.0, 10.0, 20.0])];
+        let ask = Ask { a: End { p: [0.0, 0.0, 1.0], d: Some([1.0, 0.0, 0.0]) }, z: End { p: [10.0, 0.0, 1.0], d: Some([-1.0, 0.0, 0.0]) }, lead: 0.5, turn: 0.6, ground: 0.0, levels: vec![], prefer: 1.0, low: f64::NEG_INFINITY, low_cost: 1.0 };
+        let pts = find(&obst, &ask).expect("found round the end of the wall");
+        assert!(pts.iter().any(|p| p[1].abs() >= 10.0), "{pts:?}");
+        for w in pts.windows(2) { assert!(!crosses(&obst[0], w[0], w[1]), "{pts:?}"); }
+    }
 
     #[test]
     fn a_route_goes_round_a_box_with_room_for_its_elbows() {

@@ -120,7 +120,8 @@
         "Route Again goes round what a line clashes with, keeping its valves and supports (0.4.1)",
         "Auto-route between two nozzles, along racks, with rests on the bents (0.4.2)",
         "Nozzles moved and turned in 3D, and a line started from a nozzle (0.4.3)",
-        "Line spacing on racks: Check finds lines too close on a tier, and the rack's card spaces them (0.4.4)"
+        "Line spacing on racks: Check finds lines too close on a tier, and the rack's card spaces them (0.4.4)",
+        "Routing finished off: tier snap when dragging, guides and anchors on auto-routed lines, a wider search, riser clamps checked, quicker large plants (0.4.5)"
       ]
     },
     {

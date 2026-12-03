@@ -991,3 +991,47 @@ fn a_nozzle_turns_round_its_shell_and_its_line_follows() {
     let pump = q.p.equipment.iter().find(|e| e.tag.starts_with("P-")).unwrap().id;
     assert!(q.apply(Op::MoveNozzle { equip: pump, nozzle: "D".into(), turn: 10.0, rise: 0.0, out: 0.0 }, &cat).is_err());
 }
+
+#[test]
+fn a_run_dragged_near_a_tier_goes_onto_it_and_a_riser_clamp_needs_a_beam() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(crate::examples::get("rack").unwrap());
+    let lb = d.p.lines.iter().find(|l| l.number.contains("3002")).unwrap().clone();
+    let pts = crate::route::path(&d.p, &cat, &lb);
+    let seg = pts.windows(2).position(|w| (w[0][0] - w[1][0]).abs() > 10.0).unwrap();
+    // Dragged down 0.8 m: within 0.75 m of tier 1's pipe level, it lands exactly on it.
+    let z1 = crate::rack::on_tier(d.p.racks[0].tiers[0], cat.od("4"), 0.0);
+    d.apply(Op::MoveRun { line: lb.id, seg, delta: [0.0, 0.0, -0.8] }, &cat).unwrap();
+    let after = crate::route::path(&d.p, &cat, d.p.line(lb.id).unwrap());
+    assert!((after[seg][2] - z1).abs() < 1e-9 && (after[seg + 1][2] - z1).abs() < 1e-9, "{:?}", after[seg]);
+    // A clamp on line A's riser at E 4.6, with nothing beside it: reported; a beam beside it: not.
+    let mut q = crate::examples::get("rack").unwrap();
+    let la = q.lines.iter().find(|l| l.number.contains("3001")).unwrap().id;
+    let mut d2 = Doc::new(q.clone());
+    d2.apply(Op::Drop { line: la, kind: ItemKind::Support, at: [4.6, 10.0, 3.8], dir: [0.0, 0.0, 0.0], nps2: String::new() }, &cat).unwrap();
+    q = d2.p.clone();
+    let riser = |p: &Project| crate::checks::design_rules(p, &cat, &build(p, &cat)).into_iter().filter(|i| i.text.contains("riser clamp")).count();
+    assert_eq!(riser(&q), 1);
+    let at = build(&q, &cat).parts.iter().find(|x| x.kind == "support" && x.corner.is_some_and(|c| (c[0] - 4.6).abs() < 1e-6)).and_then(|x| x.corner).unwrap();
+    q.steel.push(crate::model::Member { id: 9100, tag: "BM-90".into(), role: crate::model::MemberRole::Beam, section: "IPE 200".into(), a: [4.2, 9.5, at[2] - 0.2], b: [4.2, 10.5, at[2] - 0.2], ..Default::default() });
+    assert_eq!(riser(&q), 0);
+}
+
+#[test]
+fn auto_route_puts_guides_at_the_ends_and_an_anchor_in_the_middle() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(crate::examples::get("rack").unwrap());
+    let lb = d.p.lines.iter().find(|l| l.number.contains("3002")).unwrap().clone();
+    d.apply(Op::Delete { ids: vec![lb.id] }, &cat).unwrap();
+    let ends = |e: &End| match e { End::Nozzle { equip, nozzle } => crate::doc::RouteEnd::Nozzle { equip: *equip, nozzle: nozzle.clone() }, _ => unreachable!() };
+    let id = d.apply(Op::AutoRoute { from: ends(&lb.from), to: ends(&lb.to), nps: Some("4".into()) }, &cat).unwrap()[0];
+    let l = d.p.line(id).unwrap().clone();
+    let pts = crate::route::path(&d.p, &cat, &l);
+    let mut sup: Vec<(f64, crate::model::SupportKind)> = l.items.iter().filter(|i| i.kind == ItemKind::Support).map(|i| { let (a, b) = (pts[i.seg], pts[i.seg + 1]); (a[0] + (b[0] - a[0]) / dist(a, b) * i.at, i.support) }).collect();
+    sup.sort_by(|a, b| a.0.total_cmp(&b.0));
+    use crate::model::SupportKind as S;
+    assert!(sup.len() >= 3, "{sup:?}");
+    assert_eq!(sup.first().unwrap().1, S::Guide);
+    assert_eq!(sup.last().unwrap().1, S::Guide);
+    assert_eq!(sup.iter().filter(|s| s.1 == S::Anchor).count(), 1, "{sup:?}");
+}

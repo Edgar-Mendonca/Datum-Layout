@@ -32,7 +32,7 @@ export const finishRoute = async (to: RouteFrom, keepLast = false) => {
     const l = o.p.lines.find(x => x.id === o.created[0]);
     const rests = l?.items.filter(i => i.kind === "support").length ?? 0;
     setSel({ kind: "line", id: o.created[0] });
-    toast(r.auto ? `Line ${l?.number} routed by the engine: round what is in the way${rests ? `, along the rack with ${rests} rest${rests === 1 ? "" : "s"} on its bents` : ""}.` : `Line ${l?.number} routed: elbows, flanges and reducers are placed for you.`, true);
+    toast(r.auto ? `Line ${l?.number} routed by the engine: round what is in the way${rests ? `, along the rack with ${rests} support${rests === 1 ? "" : "s"} on its bents${rests >= 2 ? " (guides at the ends" + (rests >= 3 ? ", an anchor in the middle)" : ")") : ""}` : ""}.` : `Line ${l?.number} routed: elbows, flanges and reducers are placed for you.`, true);
   }
   setRoute(null); setMode("select");
 };

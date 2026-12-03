@@ -109,6 +109,25 @@ pub fn steel_under(tops: &[Top], at: P3, reach: f64) -> Option<f64> {
     best
 }
 
+/// The highest top of steel beside a point (an upright pipe's clamp): within `reach` of it in plan
+/// and from its height down to `below` under it.
+pub fn steel_beside(tops: &[Top], at: P3, reach: f64, below: f64) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for t in tops {
+        let d = [t.b[0] - t.a[0], t.b[1] - t.a[1], 0.0];
+        let l = norm(d);
+        if l < 1e-9 { continue; }
+        let u = mul(d, 1.0 / l);
+        let w = [at[0] - t.a[0], at[1] - t.a[1], 0.0];
+        let along = dot(w, u).clamp(0.0, l);
+        let near = [t.a[0] + u[0] * along - at[0], t.a[1] + u[1] * along - at[1], 0.0];
+        if norm(near) > reach + t.half + 1e-6 { continue; }
+        let tos = t.a[2] + (t.b[2] - t.a[2]) * (along / l) + t.rise;
+        if tos <= at[2] + 0.01 && tos >= at[2] - below && best.is_none_or(|b| tos > b) { best = Some(tos); }
+    }
+    best
+}
+
 /// How far below a support's base steel is looked for.
 pub const REACH: f64 = 1.5;
 

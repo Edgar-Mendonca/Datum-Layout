@@ -36,7 +36,7 @@ All of 0.3 was released, 0.3.0 to 0.3.9 (2026-11-19 to 2026-11-21).
 | 0.4.3 | Move and turn nozzles in 3D; start a line from a nozzle |
 | 0.4.4 | Line spacing on racks (flange and insulation) |
 
-All of 0.4 was released, 0.4.0 to 0.4.4 (2026-12-03).
+All of 0.4 was released, 0.4.0 to 0.4.4 (2026-12-03), and 0.4.5 finished routing off (tier snap on drags, guides and anchors on auto-routed lines, wider search, riser clamps, lighter large plants).
 
 ## 0.5.x Catalogue gaps (only with manufacturers' data)
 

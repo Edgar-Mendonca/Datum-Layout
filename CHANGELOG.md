@@ -1,5 +1,16 @@
 # What's new in Datum Layout
 
+## 0.4.5 — 2026-12-03
+Routing, finished off.
+
+- **Tier snap on edits:** drag a level run or a corner over a pipe rack to within 0.75 m of a tier, and the run goes onto the tier, its shoe on the beam, as routing already did. The legs at its ends take up the step.
+- **Supports on auto-routed lines:** a line auto-routed along a rack gets guides on the first and last bents it crosses, an anchor on the middle one, and rests between. Before, it had only rests.
+- **The router looks further:** when there is no way within 6 m of a line's ends, Route Again and auto-route look up to 15 m, then 30 m, out.
+- **Riser clamps:** Check reports a clamp on an upright pipe with no beam beside it to bear on (within 0.3 m of the pipe, up to 0.6 m below the clamp).
+- **Large plants are quicker:** over 600 parts, flanges are drawn as their plates, gaskets (hidden between flanges) are left out, and so are handwheel rims and very small plates. The 2,000-part test plant draws about a quarter fewer triangles.
+
+Next: the catalogue gaps, which need manufacturers' data.
+
 ## 0.4.4 — 2026-12-03
 Line spacing on racks. This closes the routing series, 0.4.
 

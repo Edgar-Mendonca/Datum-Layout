@@ -302,7 +302,44 @@ fn rests_on_bents(p: &mut Project, cat: &Catalogue, line: u32) {
             }
         }
     }
-    for q in at { let _ = apply(p, Op::Drop { line, kind: ItemKind::Support, at: q, dir: [0.0, 0.0, 1.0], nps2: String::new() }, cat, &mut vec![]); }
+    // Guides at the first and last bents, an anchor at the middle one (three or more), rests between.
+    let n = at.len();
+    for (k, q) in at.into_iter().enumerate() {
+        let mut made = vec![];
+        if apply(p, Op::Drop { line, kind: ItemKind::Support, at: q, dir: [0.0, 0.0, 1.0], nps2: String::new() }, cat, &mut made).is_err() { continue; }
+        let kind = if n >= 2 && (k == 0 || k + 1 == n) { crate::model::SupportKind::Guide } else if n >= 3 && k == n / 2 { crate::model::SupportKind::Anchor } else { crate::model::SupportKind::Rest };
+        if let Some(id) = made.last() {
+            if let Some(it) = p.line(line).and_then(|l| l.items.iter().find(|i| i.id == *id)).cloned() {
+                let _ = apply(p, Op::SetItem { line, item: crate::model::Item { support: kind, ..it } }, cat, &mut vec![]);
+            }
+        }
+    }
+}
+
+/// After a corner or run moves (0.4.5): a level run of the line now over a rack within 0.75 m of a
+/// tier goes onto it, when the legs at its ends can take the step.
+fn snap_runs(p: &mut Project, cat: &Catalogue, line: u32, segs: &[usize]) {
+    let Some(l) = p.line(line).cloned() else { return };
+    if l.fall.abs() > 1e-9 { return; }
+    let od = cat.od(&l.nps);
+    let n = l.pts.len().saturating_sub(1);
+    let plan = |a: P3, b: P3| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let mut pts = l.pts.clone();
+    for &s in segs {
+        if s >= n { continue; }
+        let (a, b) = (pts[s], pts[s + 1]);
+        if (a[2] - b[2]).abs() > 1e-6 || plan(a, b) < 1e-6 { continue; }
+        let Some(z) = crate::rack::snap(&p.racks, mul(add(a, b), 0.5), od, l.insulation) else { continue };
+        let dz = z - a[2];
+        if dz.abs() < 1e-9 { continue; }
+        // The runs before and after must be legs (or free ends) to take the step.
+        let ok_before = if s == 0 { matches!(l.from, End::Point { .. }) } else { plan(pts[s - 1], pts[s]) < 1e-6 };
+        let ok_after = if s + 1 == n { matches!(l.to, End::Point { .. }) } else { plan(pts[s + 1], pts[s + 2]) < 1e-6 };
+        if !ok_before || !ok_after { continue; }
+        pts[s][2] += dz;
+        pts[s + 1][2] += dz;
+    }
+    if let Ok(lm) = line_mut(p, line) { lm.pts = pts; }
 }
 
 /// Gives a line new points and puts each of its components back on it: where it was, or at the
@@ -832,6 +869,7 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             if norm(d) < 1e-9 { return Err("A run moves square to itself; drag it sideways or up and down.".into()); }
             l.pts[seg] = add(l.pts[seg], d);
             l.pts[seg + 1] = add(l.pts[seg + 1], d);
+            snap_runs(p, cat, line, &[seg]);
             // A free end moved with its run gets a new leg only if it is not the run itself.
         }
         Op::MoveCorner { line, corner, delta } => {
@@ -856,6 +894,7 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             let len = norm(sub(l.pts[corner + 1], l.pts[corner]));
             for it in l.items.iter_mut().filter(|i| i.seg == corner) { it.at = (it.at - shift).clamp(0.0, len); }
             if l.pts.windows(2).any(|w| norm(sub(w[1], w[0])) < 1e-6) { return Err("That would fold a run back onto itself.".into()); }
+            snap_runs(p, cat, line, &[corner - 1, corner]);
         }
         Op::Jog { line, seg, s0, s1, delta } => {
             let pts = route::path(p, cat, p.line(line).ok_or("That line no longer exists.")?);

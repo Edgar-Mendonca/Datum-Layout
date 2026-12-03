@@ -85,9 +85,13 @@ pub fn meshes(parts: &[Part], lod: u32) -> (Mesh, Vec<(u32, u32)>) {
         let t0 = m.triangles() as u32;
         // Studs and nuts are hexagons; equipment is drawn a little finer. At the plainest detail
         // (large plants) bolts and weld beads are left out, and equipment is no finer than pipe.
-        if lod == 0 && q.kind == "bolts" { ranges.push((t0, t0)); continue; }
+        // (0.4.5) Gaskets are hidden between their flanges; a flange is drawn as its plate alone.
+        if lod == 0 && matches!(q.kind, "bolts" | "gasket") { ranges.push((t0, t0)); continue; }
+        let plate = if lod == 0 && q.kind == "flange" { q.shapes.iter().map(|s| match s { Shape::Frustum { r1, r2, .. } => r1.max(*r2), _ => 0.0 }).fold(0.0, f64::max) } else { 0.0 };
         for s in &q.shapes {
-            if lod == 0 && matches!(s, Shape::Torus { start, r, angle, .. } if *angle >= std::f64::consts::TAU - 1e-9 && *r < crate::parts::norm(*start) * 0.05) { continue; }
+            if lod == 0 && matches!(s, Shape::Torus { angle, .. } if *angle >= std::f64::consts::TAU - 1e-9) { continue; }
+            if lod == 0 && matches!(s, Shape::Cuboid { half, .. } if half[0].max(half[1]).max(half[2]) < 0.03) { continue; }
+            if plate > 0.0 && matches!(s, Shape::Frustum { r1, r2, .. } if r1.max(*r2) < plate - 1e-9) { continue; }
             m.shape(s, if q.kind == "bolts" { 6 } else if q.kind == "equipment" && lod > 0 { seg + 8 } else { seg });
         }
         ranges.push((t0, m.triangles() as u32));

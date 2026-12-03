@@ -185,6 +185,15 @@ pub fn design_rules(p: &Project, cat: &Catalogue, b: &Built) -> Vec<Issue> {
             }
             // A support on a level run needs steel under it (0.3.6).
             "support" => {
+                // A riser clamp bears on beams beside the pipe, just below it (0.4.5).
+                if crate::rack::support_base(q, cat).is_none() {
+                    if let Some(c) = q.corner {
+                        let rp = cat.od(&q.nps) / 2.0;
+                        if crate::rack::steel_beside(&tops, c, rp + 0.3, 0.6).is_none() {
+                            out.push(Issue { kind: "rule", text: format!("Line {}: the riser clamp at E {:.2}, N {:.2}, EL {:.2} has no beam beside it to bear on (within 0.3 m of the pipe, up to 0.6 m below the clamp). Put a beam there, or move the clamp to one.", name(q.line), c[0], c[1], c[2]), at: c, line: q.line, item: q.item, equip: 0, ..Default::default() });
+                        }
+                    }
+                }
                 if let Some((base, _)) = crate::rack::support_base(q, cat) {
                     if crate::rack::steel_under(&tops, base, crate::rack::REACH).is_none() {
                         let what = p.line(q.line).and_then(|l| l.items.iter().find(|i| i.id == q.item)).map(|i| i.support.name().to_lowercase()).unwrap_or_else(|| "support".into());
