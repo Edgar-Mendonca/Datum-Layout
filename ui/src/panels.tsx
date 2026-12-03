@@ -244,6 +244,7 @@ const RackInsp = (p: { r: Rack }) => {
     <Row l="Width (column to column)"><NumIn q="len" v={p.r.width} min={0.5} set={v => set({ width: v })} /></Row>
     <Row l="Bay spacing"><NumIn q="len" v={p.r.spacing} min={1} set={v => set({ spacing: v })} /></Row>
     <Row l="Tiers (top of steel)"><input class="tiers" value={tiers()} title="Elevations of the top of steel, separated by commas" onChange={e => { const v = e.currentTarget.value.split(/[,;]/).map(x => parseQ(x.trim(), "coord")).filter((x): x is number => typeof x === "number" && isFinite(x)).map(x => fromU("coord", x)); if (v.length) set({ tiers: v }); else e.currentTarget.value = tiers(); }} /></Row>
+    <For each={p.r.tiers}>{(t, k) => <div class="tierrow"><span>Tier {k() + 1} · top of steel {fmt("coord", t)}</span><button class="btn sm spacetier" title="Move the lines on this tier apart just enough to keep their flange and insulation spacing (first line stays)" onClick={() => act({ SpaceTier: { rack: p.r.id, tier: k() } }).then(o => o && toast(`Lines on tier ${k() + 1} spaced.`, true))}>Space the lines</button></div>}</For>
     <h4>Sections</h4>
     <Sec k="column" l="Columns" /><Sec k="beam" l="Tier beams" /><Sec k="strut" l="Struts along" /><Sec k="brace" l="Braces" />
     <Row l="End bays braced"><input type="checkbox" checked={p.r.braced} onChange={e => set({ braced: e.currentTarget.checked })} /></Row>

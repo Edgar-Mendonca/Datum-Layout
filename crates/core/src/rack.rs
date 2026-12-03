@@ -121,6 +121,85 @@ pub fn support_base(q: &crate::route::Part, cat: &Catalogue) -> Option<(P3, P3)>
     Some(([c[0], c[1], c[2] - rp - shoe_depth(rp, rp + q.insulation)], axes[0]))
 }
 
+/// The gap left between two lines on a tier, beyond their flanges or insulation (m).
+pub const GAP: f64 = 0.025;
+
+/// One line's run along a rack's tier (0.4.4): which line and run, its position across the rack
+/// (from the axis), the part of the rack's length it covers, and what sets its spacing.
+#[derive(Clone, Debug)]
+pub struct TierRun { pub line: u32, pub seg: usize, pub across: f64, pub from: f64, pub to: f64, pub od: f64, pub flange: f64, pub insulation: f64, pub number: String }
+
+/// The least centre-to-centre spacing of two lines side by side on a tier: one's flange beside the
+/// other's pipe and insulation (flanges staggered), or both pipes with their insulation, plus
+/// the gap.
+pub fn spacing(a: &TierRun, b: &TierRun) -> f64 {
+    let (ra, rb) = (a.od / 2.0 + a.insulation, b.od / 2.0 + b.insulation);
+    (a.flange / 2.0 + rb).max(b.flange / 2.0 + ra).max(ra + rb) + GAP
+}
+
+/// The runs of every line lying on a tier of a rack, along the rack, sorted across it.
+pub fn tier_runs(p: &Project, cat: &Catalogue, r: &Rack, tier: usize) -> Vec<TierRun> {
+    let Some(t) = r.tiers.get(tier) else { return vec![] };
+    let (u, v, len) = axes(r);
+    let mut out = vec![];
+    for l in &p.lines {
+        let od = cat.od(&l.nps);
+        let pts = crate::route::path(p, cat, l);
+        for (s, w) in pts.windows(2).enumerate() {
+            let (a, b) = (w[0], w[1]);
+            let d = sub(b, a);
+            let dl = norm(d);
+            if dl < 1e-6 || (d[2]).abs() > 1e-6 || (dot(d, v) / dl).abs() > 1e-3 { continue; }
+            if (tier_under(a[2], od, l.insulation) - t).abs() > 1e-3 { continue; }
+            let (fa, fb) = (dot(sub(a, r.a), u), dot(sub(b, r.a), u));
+            let (from, to) = (fa.min(fb).max(0.0), fa.max(fb).min(len));
+            let across = dot(sub(a, r.a), v);
+            if to - from < 0.1 || across.abs() > r.width / 2.0 { continue; }
+            let flange = cat.flange(&l.nps, l.rating).map(|f| f.od).unwrap_or(od * 2.0);
+            out.push(TierRun { line: l.id, seg: s, across, from, to, od, flange, insulation: l.insulation, number: l.number.clone() });
+        }
+    }
+    out.sort_by(|a, b| a.across.total_cmp(&b.across));
+    out
+}
+
+/// Neighbouring lines on each rack tier closer than their spacing: (rack, tier, the two runs, the
+/// distance, the spacing).
+pub fn too_close(p: &Project, cat: &Catalogue) -> Vec<(u32, usize, TierRun, TierRun, f64, f64)> {
+    let mut out = vec![];
+    for r in &p.racks {
+        for k in 0..r.tiers.len() {
+            let runs = tier_runs(p, cat, r, k);
+            for i in 0..runs.len() {
+                for j in i + 1..runs.len() {
+                    let (a, b) = (&runs[i], &runs[j]);
+                    if a.line == b.line || a.to.min(b.to) - a.from.max(b.from) < 0.1 { continue; }
+                    let (d, need) = ((b.across - a.across).abs(), spacing(a, b));
+                    if d < need - 1e-6 { out.push((r.id, k, a.clone(), b.clone(), d, need)); }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Where each run on a tier goes so neighbours are spaced: the first (nearest one side) stays,
+/// each next one moves out just enough. Errs if they no longer fit inside the rack.
+pub fn spaced(r: &Rack, runs: &[TierRun]) -> Result<Vec<(u32, usize, f64)>, String> {
+    let mut moves = vec![];
+    let mut placed: Vec<(TierRun, f64)> = vec![];
+    for run in runs {
+        let mut at = run.across;
+        for (q, qa) in &placed {
+            if q.line != run.line && run.to.min(q.to) - run.from.max(q.from) >= 0.1 { at = at.max(qa + spacing(q, run)); }
+        }
+        if at > r.width / 2.0 - 0.15 { return Err(format!("The lines on this tier need {:.0} mm more width than {} has: widen the rack or move a line to another tier.", (at - (r.width / 2.0 - 0.15)) * 1000.0, r.tag)); }
+        if (at - run.across).abs() > 1e-9 { moves.push((run.line, run.seg, at - run.across)); }
+        placed.push((run.clone(), at));
+    }
+    Ok(moves)
+}
+
 /// Whether a point lies over the rack in plan (within its width and length).
 pub fn over(r: &Rack, p: P3) -> bool {
     let (u, v, l) = axes(r);
@@ -216,5 +295,37 @@ mod tests {
         let at8 = |b: &crate::route::Built| b.parts.iter().find(|q| q.kind == "support" && q.corner.is_some_and(|c| (c[0] - 8.0).abs() < 0.01)).map(|q| q.shapes.len()).unwrap();
         let (stool, plain) = (at8(&b3), at8(&b2));
         assert!(stool > plain, "a stool down to the beam");
+    }
+
+    #[test]
+    fn lines_on_a_tier_keep_their_spacing_and_can_be_spaced() {
+        let cat = Catalogue::builtin();
+        let mut d = crate::doc::Doc::new(crate::examples::get("rack").unwrap());
+        assert!(too_close(&d.p, &cat).is_empty(), "the example's lines are on different tiers");
+        // Line B's run along the rack brought down onto tier 1, 150 mm from line A.
+        let lb = d.p.lines.iter().find(|l| l.number.contains("3002")).unwrap().clone();
+        let pts = crate::route::path(&d.p, &cat, &lb);
+        let seg = pts.windows(2).position(|w| (w[0][0] - w[1][0]).abs() > 10.0).unwrap();
+        let r = d.p.racks[0].clone();
+        let z1 = on_tier(r.tiers[0], cat.od("4"), 0.0);
+        d.apply(crate::doc::Op::MoveRun { line: lb.id, seg, delta: [0.0, 10.15 - pts[seg][1], z1 - pts[seg][2]] }, &cat).unwrap();
+        d.apply(crate::doc::Op::Reroute { line: lb.id }, &cat).unwrap();
+        let close = too_close(&d.p, &cat);
+        assert_eq!(close.len(), 1, "{close:?}");
+        let (_, _, a, b, dist, need) = close[0].clone();
+        assert!((dist - 0.15).abs() < 1e-6 && need > 0.2, "{dist} {need}");
+        assert!(a.line != b.line);
+        let rules = crate::checks::design_rules(&d.p, &cat, &crate::route::build(&d.p, &cat));
+        assert!(rules.iter().any(|i| i.text.contains("apart; they need")), "{rules:?}");
+        // Spaced: line B moves out just enough.
+        d.apply(crate::doc::Op::SpaceTier { rack: r.id, tier: 0 }, &cat).unwrap();
+        assert!(too_close(&d.p, &cat).is_empty());
+        let runs = tier_runs(&d.p, &cat, &r, 0);
+        let gap = (runs[1].across - runs[0].across).abs();
+        assert!((gap - spacing(&runs[0], &runs[1])).abs() < 1e-6, "{gap}");
+        let iss = crate::route::build(&d.p, &cat).issues;
+        assert!(iss.is_empty(), "{iss:?}");
+        // Nothing left to space.
+        assert!(d.apply(crate::doc::Op::SpaceTier { rack: r.id, tier: 0 }, &cat).is_err());
     }
 }

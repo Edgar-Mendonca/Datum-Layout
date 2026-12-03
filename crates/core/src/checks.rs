@@ -156,6 +156,12 @@ pub fn connection_issues(p: &Project, cat: &Catalogue, b: &Built) -> Vec<Issue> 
 pub fn design_rules(p: &Project, cat: &Catalogue, b: &Built) -> Vec<Issue> {
     let mut out = vec![];
     let tops = crate::rack::tops(p, cat);
+    // Lines on a rack tier closer than their flanges and insulation allow (0.4.4).
+    for (rid, k, a, b, d, need) in crate::rack::too_close(p, cat) {
+        let tag = p.racks.iter().find(|r| r.id == rid).map(|r| r.tag.clone()).unwrap_or_default();
+        let nm = |r: &crate::rack::TierRun| if r.number.is_empty() { "(no number)".to_string() } else { r.number.clone() };
+        out.push(Issue { kind: "rule", text: format!("Lines {} and {} on {} tier {} are {:.0} mm apart; they need {:.0} mm (flange beside pipe and insulation, and a {:.0} mm gap). Space the tier's lines from the rack's card, or move one.", nm(&a), nm(&b), tag, k + 1, d * 1000.0, need * 1000.0, crate::rack::GAP * 1000.0), at: p.racks.iter().find(|r| r.id == rid).map(|r| r.a).unwrap_or_default(), line: b.line, item: 0, equip: 0, line2: a.line, ..Default::default() });
+    }
     let name = |id: u32| p.line(id).map(|l| if l.number.is_empty() { "(no number)".to_string() } else { l.number.clone() }).unwrap_or_default();
     for q in &b.parts {
         let mid = if q.ports.len() >= 2 { crate::parts::mul(crate::parts::add(q.ports[0].p, q.ports[1].p), 0.5) } else { q.ports.first().map(|x| x.p).unwrap_or_default() };

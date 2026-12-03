@@ -45,6 +45,9 @@ pub enum Op {
     SetLine(Line),
     /// Moves one straight run square to itself; the runs on either side stretch and the elbows follow.
     MoveRun { line: u32, seg: usize, delta: P3 },
+    /// Spaces the lines on a rack's tier (0.4.4): each run moves across the rack just enough to
+    /// keep its spacing from the one before it.
+    SpaceTier { rack: u32, tier: usize },
     /// Moves one corner (index into the line's path): the runs on both sides stay parallel to
     /// themselves, so the route stays square. A corner next to a nozzle or tee only slides along
     /// the run that leaves it.
@@ -802,6 +805,17 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             if l.pts.len() < 2 { return Err("A line needs at least two points.".into()); }
             let id = l.id;
             *line_mut(p, id)? = l;
+        }
+        Op::SpaceTier { rack, tier } => {
+            let r = p.racks.iter().find(|r| r.id == rack).ok_or("That pipe rack no longer exists.")?.clone();
+            let runs = crate::rack::tier_runs(p, cat, &r, tier);
+            let moves = crate::rack::spaced(&r, &runs)?;
+            if moves.is_empty() { return Err("The lines on this tier are already spaced.".into()); }
+            let (_, v, _) = crate::rack::axes(&r);
+            // A run moved across tilts the legs at its ends: each moved line is squared again.
+            let mut moved = std::collections::BTreeSet::new();
+            for (line, seg, d) in moves { apply(p, Op::MoveRun { line, seg, delta: mul(v, d) }, cat, created)?; follow_ends(p, cat); moved.insert(line); }
+            for line in moved { apply(p, Op::Reroute { line }, cat, created)?; follow_ends(p, cat); }
         }
         Op::MoveRun { line, seg, delta } => {
             let pts = route::path(p, cat, p.line(line).ok_or("That line no longer exists.")?);

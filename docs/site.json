@@ -39,7 +39,8 @@
     "PCF export that Datum Pipe reads unchanged, PCF import, and glTF 2.0 for any 3D viewer",
     "A catalogue of generated parts (½\" to 24\", flanges class 150 to 2500, valves in every class) with every row's source, eight example pipe classes, and plug-in packs",
     "A Library of every pipe class and parts table, searchable, each row with its source",
-    "Steel as one plant with the piping: members, pipe racks whose tiers the lines go onto, supports standing on the steel, platforms, caged ladders and stairs, an access check for valves, and a steel take-off"
+    "Steel as one plant with the piping: members, pipe racks whose tiers the lines go onto, supports standing on the steel, platforms, caged ladders and stairs, an access check for valves, and a steel take-off",
+    "Routing done for you: sloped lines, Route Again round what a line clashes with, auto-route between two nozzles along a pipe rack with rests on its bents, nozzles turned in 3D, and line spacing on racks"
   ],
   "screenshots": [
     "docs/images/pumps-3d.png",
@@ -113,19 +114,19 @@
     {
       "v": "0.4",
       "title": "Routing",
-      "when": "Now",
+      "when": "Done",
       "items": [
         "Sloped lines: a fall per line, taken up by its vertical legs, in the PCF for Datum Pipe (0.4.0)",
         "Route Again goes round what a line clashes with, keeping its valves and supports (0.4.1)",
         "Auto-route between two nozzles, along racks, with rests on the bents (0.4.2)",
         "Nozzles moved and turned in 3D, and a line started from a nozzle (0.4.3)",
-        "Line spacing on racks"
+        "Line spacing on racks: Check finds lines too close on a tier, and the rack's card spaces them (0.4.4)"
       ]
     },
     {
       "v": "0.5",
       "title": "Catalogue",
-      "when": "Later",
+      "when": "Now",
       "items": [
         "More valve weights",
         "Spectacle blinds, spades and spacers",

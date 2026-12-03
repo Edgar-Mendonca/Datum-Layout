@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | **Product** | Datum Layout: 3D plant layout and piping (place equipment from datasheet sizes, route lines between nozzles with spec elbows, reducers and flanges, drop fittings that snap, check clashes, list lines and materials, hand each line to Datum Pipe) |
-| **Current version** | 0.4.3 (2026-12-03) |
+| **Current version** | 0.4.4 (2026-12-03) |
 | **Repo** | `Edgar-Mendonca/Datum-Layout` · branch `claude/hopeful-edison-d99owj` (the first branch pushed, so the default branch) |
 | **Stack** | Rust engine (`crates/core`, parry3d for clashes), Tauri 2, SolidJS + strict TypeScript, three.js for the 3D view; no Python |
 | **Identifier** | `com.edgarmendonca.datumlayout` · files `.dlayout` (JSON, `format` 1) · installer `DatumLayout-x.y.z-setup.exe` + `SHA256SUMS.txt` · publisher "Datum" |
@@ -160,6 +160,7 @@ Bump both Cargo.toml versions, add the CHANGELOG section, keep `docs/site.json` 
 | 0.4.1 | Route Again (`Op::Reroute`) squares first (as before), then, if the line still clashes, asks `autoroute::reroute` for a route round every other part's boxes (the line's own parts and the tees it hangs on excepted), keeps its ends and leads, puts its components back (`doc::set_route`), and keeps the detour only if the line's clashes drop and its routing and design-rule findings do not rise (a detour off the rack leaving supports with nothing under them is refused: in Find the clashes, line B stays over V-303 and the utility line goes round line A). Grid lines closer than 2 × elbow radius + 0.1 m are merged (a must beats an edge, an edge a step), so turns always fit | Clear routes without surprising the designer |
 | 0.4.2 | `Op::AutoRoute { from, to, nps }` finds the way with `autoroute::between` (steel boxes grown by pipe radius + clearance, the rest by flange radius + clearance; rack tiers' pipe levels as must grid lines with their inner plan boxes, runs there at 0.25 of their length; level runs below grade + 2.2 m at 1.5×), then adds the line through `Op::Route` with the found corners as its via points, then `doc::rests_on_bents` drops a rest wherever a tier run crosses a bent (0.5 m clear of its turns) | One router for Route Again and auto-route; the line is made the usual way |
 | 0.4.3 | `Op::MoveNozzle { equip, nozzle, turn, rise, out }`: turn (degrees about the item's axis) only for round shells (`equipment::shell_radius`) and side nozzles; then `SetEquipment`, `follow_ends`, and up to three passes routing again every line the move left skewed (not those skewed before). The window's arrows map a drag to rise/out/turn (turn snapped so the facing lands on 45°). `doc::set_route` now puts each component back at the nearest point of the new route to where it was in the plant (Route Again renumbers runs; before, items kept their run numbers and could land on another run) | Nozzle edits without breaking lines |
+| 0.4.4 | Rack spacing in `rack.rs`: `tier_runs` (a line's level runs along a rack on a tier, from `tier_under` of its pipe level), `spacing` = max(flange_a/2 + r_b, flange_b/2 + r_a, r_a + r_b) + 25 mm, where r is the pipe radius plus insulation (flanges staggered); `too_close` feeds a design rule; `Op::SpaceTier` keeps the first run (one side) and moves each next out just enough (`spaced`), errs when the tier is too narrow, then routes each moved line again (a sideways move tilts its legs) | Spacing in the engine; Route Again squares the legs |
 | 0.1.4 (2026-11-08) | **Parked: a shared "Datum Library"** (data only: tables with sources, checks, a browsable web page; no generator, no installer). The tables keep being built now in Layout's catalogue, in the plug-in-pack format, so they can move there unchanged. Build the library repo when a second app needs the same table (Schema's pipe classes, Pipe's flange and valve weights, Mesh's fasteners); each app then copies a fixed version into its own build (fully offline). An in-app download and update channel only if the data grows large (vendor models) | The user, after weighing it: today the overlap is mostly pipe sizes, apps release often enough to carry data updates, and the download channel is the costly part. Generators stay in each app (each needs its own form: ports, solids, elements) |
 | 0.1.0 | Everything built for 0.1 shipped in 0.1.0, because the engine came together in one piece; 0.1.1–0.1.4 polish and prove each part of the plan in its order | Releasing a deliberately cut-down 0.1.0 would only hide working code |
 
@@ -211,7 +212,8 @@ Bump both Cargo.toml versions, add the CHANGELOG section, keep `docs/site.json` 
 | 0.4.1 | Route Again goes round clashes: a square route (A* on a grid of the ends, obstacle edges and steps, turns an elbow apart) kept only if it clears clashes and draws as well; a Route again button on each pipe clash | ✅ |
 | 0.4.2 | Auto-route between two nozzles or tee ends (Op::AutoRoute): round obstacles, rack tiers at a quarter cost, low runs at 1.5×, rests on the bents crossed; Piping › Auto-route | ✅ |
 | 0.4.3 | Nozzles moved and turned in 3D (Op::MoveNozzle: round a round shell, up, out; arrows and 45° buttons); lines follow and skewed ones route again; components kept in place when a line is routed again; Route a line from a nozzle | ✅ |
-| 0.4.x Routing | 0.4.0 sloped lines ✅; 0.4.1 Route Again avoiding clashes ✅; 0.4.2 auto-route ✅; 0.4.3 nozzles moved in 3D ✅; 0.4.4 rack spacing | 🔜 |
+| 0.4.4 | Line spacing on racks: the spacing rule (flange beside pipe and insulation, or both insulated pipes, plus 25 mm), Check finds lines too close on a tier, Space the lines per tier on the rack's card | ✅ |
+| 0.4.x Routing | 0.4.0 sloped lines; 0.4.1 Route Again avoiding clashes; 0.4.2 auto-route; 0.4.3 nozzles moved in 3D; 0.4.4 rack spacing | ✅ |
 | 0.5.x Catalogue gaps | Valve/cap/gasket/bolt weights; spectacle blinds; control and relief valves; instruments; small bore | ⬜ |
 | 0.6.x Drawings | Plot plan; GA with dimensions; title blocks; nozzle orientations; take-off report and DXF | ⬜ |
 | 0.7.x Exchange | STEP import; IFC export; equipment detail | ⬜ |
@@ -306,6 +308,8 @@ Bump both Cargo.toml versions, add the CHANGELOG section, keep `docs/site.json` 
 - 0.4.2: auto-route between two nozzles along racks (Piping › Auto-route), rests on bents; UI check 8n.
 
 - 0.4.3: nozzles moved and turned in 3D (arrows, 45° buttons), Route a line from a nozzle; fixed components moving to another run when a line was routed again; UI check 8o.
+
+- 0.4.4: rack spacing (rule, Check, Space the lines on the rack's card); UI check 8p. The 0.4 series is complete.
 
 ## 5. Known limits
 

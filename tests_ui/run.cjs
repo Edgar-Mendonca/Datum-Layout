@@ -779,6 +779,13 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   await p.keyboard.press("Escape"); await settle(200);
   if (shots) await shot("nozzle-turn");
 
+  // 8p. Rack spacing (0.4.4): the rack's card spaces a tier's lines; already spaced, it says so.
+  await open("rack"); await settle(300);
+  await p.click('.tree .ti:has-text("PR-1")'); await settle(400);
+  check("the rack's card lists its tiers, each with Space the lines", (await p.$$(".insp .tierrow button.spacetier")).length === 2);
+  await p.click(".insp .tierrow button.spacetier >> nth=0"); await settle(600);
+  check("a tier whose lines are spaced says so", (await p.textContent("#toast").catch(() => "")).includes("already spaced"));
+
   // 8f. Templates (0.2.14): an item saved as set up, placed again, deleted.
   await open("pumps"); await p.keyboard.press("Escape"); await settle(300);
   if (!(await p.$(".partsp"))) { await p.click('.flow button[data-tool="parts"]'); await settle(200); }

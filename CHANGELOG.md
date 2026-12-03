@@ -1,5 +1,16 @@
 # What's new in Datum Layout
 
+## 0.4.4 — 2026-12-03
+Line spacing on racks. This closes the routing series, 0.4.
+
+- **The spacing rule:** lines side by side on a rack's tier need, centre to centre, the larger of two allowances, plus a 25 mm gap:
+  - one line's flange beside the other's pipe and insulation (flanges staggered), either way round;
+  - both pipes with their insulation.
+- **Check** reports neighbouring lines on a tier closer than that, with the distance and what they need.
+- **Space the lines:** each tier on the rack's card has this button. It moves the lines on that tier apart just enough, keeping the first line where it is, and squares each moved line's legs again. If the lines no longer fit inside the rack, it says how much width is missing.
+
+The 0.4 series is done: sloped lines, Route Again round clashes, auto-route along racks, nozzles moved in 3D, and rack spacing. Next is 0.5, the catalogue gaps, which need manufacturers' data.
+
 ## 0.4.3 — 2026-12-03
 Nozzles moved and turned in 3D, and a line started from a nozzle.
 
