@@ -35,6 +35,9 @@ pub enum Op {
     SetArea(Area),
     /// A new line routed orthogonally from one end through the via points to the other.
     Route { from: RouteEnd, via: Vec<P3>, to: RouteEnd, nps: Option<String> },
+    /// A new line between two ends routed by the engine (0.4.2): round what is in the way, along
+    /// a pipe rack's tier where one is near, with rests on the bents it crosses.
+    AutoRoute { from: RouteEnd, to: RouteEnd, nps: Option<String> },
     SetLine(Line),
     /// Moves one straight run square to itself; the runs on either side stretch and the elbows follow.
     MoveRun { line: u32, seg: usize, delta: P3 },
@@ -265,6 +268,36 @@ fn group(p: &mut Project, ids: &[u32], pt: impl Fn(P3) -> P3, dir: impl Fn(P3) -
 }
 
 /// How far a route leaves a nozzle before it turns: flange, reducer and elbow, to 50 mm.
+/// Puts a rest on a line wherever its run on a rack's tier crosses a bent (more than 0.5 m from a
+/// turn); a place with no room is skipped.
+fn rests_on_bents(p: &mut Project, cat: &Catalogue, line: u32) {
+    let Some(l) = p.line(line).cloned() else { return };
+    let pts = route::path(p, cat, &l);
+    let od = cat.od(&l.nps);
+    let mut at = vec![];
+    for r in &p.racks {
+        let (u, v, _) = crate::rack::axes(r);
+        let (n, s) = crate::rack::bays(r);
+        for w in pts.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if (a[2] - b[2]).abs() > 1e-6 || !r.tiers.iter().any(|t| (crate::rack::on_tier(*t, od, l.insulation) - a[2]).abs() < 1e-3) { continue; }
+            let d = sub(b, a);
+            let len = norm(d);
+            let den = d[0] * v[1] - d[1] * v[0];
+            if den.abs() < 1e-9 { continue; }
+            for k in 0..=n {
+                let c = add(r.a, mul(u, k as f64 * s));
+                let w0 = sub(c, a);
+                let x = (w0[0] * v[1] - w0[1] * v[0]) / den;
+                let y = (w0[0] * d[1] - w0[1] * d[0]) / den;
+                if x * len < 0.5 || (1.0 - x) * len < 0.5 || y.abs() > r.width / 2.0 { continue; }
+                at.push(add(a, mul(d, x)));
+            }
+        }
+    }
+    for q in at { let _ = apply(p, Op::Drop { line, kind: ItemKind::Support, at: q, dir: [0.0, 0.0, 1.0], nps2: String::new() }, cat, &mut vec![]); }
+}
+
 /// Gives a line new points and puts each of its components back on it: where it was, or at the
 /// nearest free place on any run.
 fn set_route(p: &mut Project, cat: &Catalogue, line: u32, pts: Vec<P3>) -> Result<(), String> {
@@ -628,6 +661,31 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             p.areas.push(a);
         }
         Op::SetArea(a) => { let id = a.id; *p.areas.iter_mut().find(|x| x.id == id).ok_or("That area no longer exists.")? = a; }
+        Op::AutoRoute { from, to, nps } => {
+            let port_of = |e: &RouteEnd| -> Result<(P3, Option<P3>, Option<String>), String> {
+                let me = match e {
+                    RouteEnd::Point { p: q } => return Ok((*q, None, None)),
+                    RouteEnd::Nozzle { equip, nozzle } => End::Nozzle { equip: *equip, nozzle: nozzle.clone() },
+                    RouteEnd::Branch { line, item, port } => End::Branch { line: *line, item: *item, port: *port },
+                };
+                let port = route::end_port(p, cat, &me).ok_or("That nozzle or tee no longer exists.")?;
+                Ok((port.p, Some(port.d), Some(port.nps)))
+            };
+            let (ap, ad, an) = port_of(&from)?;
+            let (zp, zd, _) = port_of(&to)?;
+            let nps = nps.or(an).unwrap_or_else(|| p.settings.nps.clone());
+            valid_nps(&nps)?;
+            let b = route::build(p, cat);
+            let lead = lead_for(cat, &nps, p.settings.rating);
+            let pts = crate::autoroute::between(p, cat, &b, crate::autoroute::End { p: ap, d: ad }, crate::autoroute::End { p: zp, d: zd }, &nps, lead)
+                .ok_or("No route found between them within 6 m of the way: move what is in the way, or route the line by hand.")?;
+            let via = if pts.len() > 2 { pts[1..pts.len() - 1].to_vec() } else { vec![] };
+            let mut made = vec![];
+            apply(p, Op::Route { from, via, to, nps: Some(nps) }, cat, &mut made)?;
+            let line = *made.last().ok_or("The line was not made.")?;
+            created.extend(made);
+            rests_on_bents(p, cat, line);
+        }
         Op::Route { from, via, to, nps } => {
             let end = |e: &RouteEnd| -> Result<(End, P3, Option<P3>, Option<String>), String> {
                 match e {

@@ -732,6 +732,29 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   check("a detour that would leave supports with nothing under them is not taken", (await ask("check")).ok.some(i => i.text.includes("V-303")) && (await p.textContent("#toast").catch(() => "")).includes("left"));
   if (shots) await shot("reroute");
 
+  // 8n. Auto-route (0.4.2): line B taken away, then routed by the engine between its two nozzles.
+  await open("rack"); await settle(300);
+  st = await state();
+  const lB = st.p.lines.find(l => l.number.includes("3002"));
+  await p.click('.btabs > button:has-text("Lines")'); await settle(300);
+  await p.click(`.bbody tr.f:has-text(${JSON.stringify(lB.number)})`); await settle(300);
+  await p.keyboard.press("Delete"); await settle(600);
+  st = await state();
+  check("line B is gone before auto-routing", !st.p.lines.some(l => l.number === lB.number));
+  await p.click('.tabs > button:has-text("Piping")'); await p.click('.rb:has-text("Auto-route")'); await settle(400);
+  const scB = (await ask("scene")).ok;
+  const n4 = scB.ports.filter(x => x.kind === "nozzle" && x.tag === "N4");
+  for (const pt of n4) { const s = await screenOf(pt.p); await p.mouse.move(s.x, s.y); await settle(150); await p.mouse.click(s.x, s.y); await settle(1200); }
+  st = await state();
+  const auto = st.p.lines.find(l => l.from.kind === "nozzle" && l.from.nozzle === "N4");
+  const autoPath = auto ? st.paths.find(x => x[0] === auto.id)[1] : [];
+  // On a tier: its pipe level is the top of steel, the 100 mm shoe, and half the 4" pipe.
+  const tierZ = st.p.racks[0].tiers.map(t => t + 0.1 + 0.1143 / 2);
+  const onTier = autoPath.slice(1).reduce((s, q, i) => { const a = autoPath[i]; return s + (Math.abs(a[2] - q[2]) < 1e-6 && tierZ.some(z => Math.abs(z - q[2]) < 1e-3) ? Math.hypot(q[0] - a[0], q[1] - a[1]) : 0); }, 0);
+  check("Auto-route makes the line between the two nozzles, along the rack, with rests on its bents", !!auto && auto.to.kind === "nozzle" && onTier > 12 && auto.items.filter(i => i.kind === "support").length >= 2, `${onTier} ${JSON.stringify(auto?.pts)}`);
+  check("the auto-routed line draws whole", !st.issues.some(i => auto && i.line === auto.id && i.kind === "routing"), JSON.stringify(st.issues.filter(i => auto && i.line === auto.id)));
+  if (shots) await shot("autoroute");
+
   // 8f. Templates (0.2.14): an item saved as set up, placed again, deleted.
   await open("pumps"); await p.keyboard.press("Escape"); await settle(300);
   if (!(await p.$(".partsp"))) { await p.click('.flow button[data-tool="parts"]'); await settle(200); }

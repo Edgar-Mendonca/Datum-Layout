@@ -99,7 +99,8 @@ export const [mode, setMode] = createSignal<"select" | "route" | "place" | "meas
 export const [steelTool, setSteelTool] = createSignal<{ role: "column" | "beam" | "brace" | "rack" | "deck" | "stair"; first: [number, number, number] | null } | null>(null);
 /** The measure tool's points (plant axes). */
 export const [measure, setMeasure] = createSignal<V3[]>([]);
-export const [route, setRoute] = createSignal<{ from: RouteFrom | null; start: V3 | null; via: V3[]; nps: string } | null>(null);
+/** The line being routed; `auto` (0.4.2): the engine finds the way between the two ends clicked. */
+export const [route, setRoute] = createSignal<{ from: RouteFrom | null; start: V3 | null; via: V3[]; nps: string; auto?: boolean } | null>(null);
 /** The working elevation for clicks in the 3D view (m). */
 export const [elev, setElev] = createSignal(3.0);
 export const [placing, setPlacing] = createSignal<string | null>(null);

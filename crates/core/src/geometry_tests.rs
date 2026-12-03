@@ -925,3 +925,33 @@ fn route_again_takes_a_line_round_what_it_clashes_with() {
     // The drain that ends 10 mm above the ground is not a clash a route can go round: it stays.
     assert!(crate::checks::clashes(&d.p, &build(&d.p, &cat)).iter().any(|i| i.text.starts_with("Pipe–ground")));
 }
+
+#[test]
+fn auto_route_takes_a_line_between_two_nozzles_along_the_rack() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(crate::examples::get("rack").unwrap());
+    let lb = d.p.lines.iter().find(|l| l.number.contains("3002")).unwrap().clone();
+    d.apply(Op::Delete { ids: vec![lb.id] }, &cat).unwrap();
+    let (from, to) = match (&lb.from, &lb.to) {
+        (End::Nozzle { equip: e1, nozzle: n1 }, End::Nozzle { equip: e2, nozzle: n2 }) => (crate::doc::RouteEnd::Nozzle { equip: *e1, nozzle: n1.clone() }, crate::doc::RouteEnd::Nozzle { equip: *e2, nozzle: n2.clone() }),
+        _ => panic!("line B runs nozzle to nozzle"),
+    };
+    let made = d.apply(Op::AutoRoute { from, to, nps: Some("4".into()) }, &cat).unwrap();
+    let id = *made.first().unwrap();
+    let l = d.p.line(id).unwrap().clone();
+    let pts = crate::route::path(&d.p, &cat, &l);
+    // A long level run on one of the rack's tiers.
+    let r = &d.p.racks[0];
+    let tiers: Vec<f64> = r.tiers.iter().map(|t| crate::rack::on_tier(*t, cat.od("4"), 0.0)).collect();
+    let on_rack: f64 = pts.windows(2).filter(|w| (w[0][2] - w[1][2]).abs() < 1e-6 && tiers.iter().any(|z| (z - w[0][2]).abs() < 1e-6)).map(|w| dist(w[0], w[1])).sum();
+    assert!(on_rack > 12.0, "along the rack: {on_rack} m, {pts:?}");
+    let b = build(&d.p, &cat);
+    assert!(!b.issues.iter().any(|i| i.line == id), "{:?}", b.issues);
+    joints_ok(&b);
+    let cl: Vec<_> = crate::checks::clashes(&d.p, &b).into_iter().filter(|i| i.line == id || i.line2 == id).map(|i| i.text).collect();
+    assert!(cl.is_empty(), "{cl:?}");
+    // Rests on the bents it crosses, each standing on the tier beam.
+    let rests = l.items.iter().filter(|i| i.kind == ItemKind::Support).count();
+    assert!(rests >= 2, "{rests} rests");
+    assert!(!crate::checks::design_rules(&d.p, &cat, &b).iter().any(|i| i.line == id), "{:?}", crate::checks::design_rules(&d.p, &cat, &b));
+}

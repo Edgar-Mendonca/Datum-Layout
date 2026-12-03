@@ -742,10 +742,12 @@ export const View3D = () => {
     if (!r.start) {
       if (pt?.kind === "nozzle") setRoute({ ...r, from: { kind: "nozzle", equip: pt.equip, nozzle: pt.tag }, start: pt.p, nps: pt.nps });
       else if (pt?.kind === "branch") setRoute({ ...r, from: { kind: "branch", line: pt.line, item: pt.item, port: pt.branch ?? 0 }, start: pt.p, nps: branchSize(pt.nps) });
-      else { const q = cursor ?? guided(e as PointerEvent); if (q) setRoute({ ...r, from: { kind: "point", p: q }, start: q }); }
+      else if (!r.auto) { const q = cursor ?? guided(e as PointerEvent); if (q) setRoute({ ...r, from: { kind: "point", p: q }, start: q }); }
       buildPorts(); return;
     }
     if (pt && pt.kind === "nozzle") return finishRoute({ kind: "nozzle", equip: pt.equip, nozzle: pt.tag });
+    // Auto-route ends only at a nozzle or a tee's branch end.
+    if (r.auto) { if (pt?.kind === "branch") finishRoute({ kind: "branch", line: pt.line, item: pt.item, port: pt.branch ?? 0 }); return; }
     const q = cursor ?? guided(e as PointerEvent); if (!q) return;
     const last = r.via[r.via.length - 1];
     if (last && Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]) < 1e-6) return;
@@ -925,7 +927,8 @@ export const View3D = () => {
       </Show>
       <Show when={hintSlot()}>{slot => <Portal mount={slot()}>
       <Show when={dragInfo2()}><div class="toolhint">{dragInfo2()}<span class="muted"> · Shift: finer · Esc puts it back</span></div></Show>
-      <Show when={mode() === "route"}><div class="toolhint">{route()?.start ? "Click to add a corner (orthogonal to the last point) · click a nozzle to end there · double-click or right-click to end at a free point · Esc to cancel" : "Click a nozzle, a tee's branch end or a point on the plot to start the line"}<span class="muted"> · Elevation {fmt("coord", elev())} · Shift: use the working elevation{project()?.racks?.length ? " · over a pipe rack, a corner near a tier goes onto it" : ""}</span></div></Show>
+      <Show when={mode() === "route" && route()?.auto}><div class="toolhint">{route()?.start ? "Click the nozzle (or tee branch end) to route to: the engine finds the way round what is in the way, along a pipe rack's tier where one is near" : "Auto-route: click the nozzle (or tee branch end) to start from"}<span class="muted"> · Esc to cancel</span></div></Show>
+      <Show when={mode() === "route" && !route()?.auto}><div class="toolhint">{route()?.start ? "Click to add a corner (orthogonal to the last point) · click a nozzle to end there · double-click or right-click to end at a free point · Esc to cancel" : "Click a nozzle, a tee's branch end or a point on the plot to start the line"}<span class="muted"> · Elevation {fmt("coord", elev())} · Shift: use the working elevation{project()?.racks?.length ? " · over a pipe rack, a corner near a tier goes onto it" : ""}</span></div></Show>
       <Show when={mode() === "measure"}><div class="toolhint">{measure().length === 2 ? (() => { const [a, b] = measure(); const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; return <span><b>{fmt("len", Math.hypot(d[0], d[1], d[2]))}</b> · ΔE {fmt("len", d[0])} · ΔN {fmt("len", d[1])} · ΔEL {fmt("len", d[2])} · horizontal {fmt("len", Math.hypot(d[0], d[1]))}</span>; })() : measure().length === 1 ? "Click the second point" : "Measure: click a point on a part or on the plot"}<span class="muted"> · Esc to finish</span></div></Show>
       <Show when={mode() === "steel" && steelTool()}>{t => <div class="toolhint">{t().role === "deck" ? (t().first ? `Click the opposite corner; its floor will be at the working elevation (${fmt("coord", elev())})` : "Click one corner of the platform at grade") : t().role === "stair" ? (t().first ? "Click the stair's top: on a platform it lands at the platform's floor, elsewhere at the working elevation" : "Click the stair's foot at grade") : t().role === "rack" ? (t().first ? "Click the rack's other end: it runs between the two points, its bents evenly spaced" : "Click where the pipe rack starts (at grade), then where it ends") : t().role === "column" ? `Click where each column stands: from grade to the working elevation (${fmt("coord", elev())})` : t().first ? `Click the ${t().role}'s other end (at ${fmt("coord", elev())}); it snaps to member ends` : t().role === "brace" ? "Click the brace's foot at grade (it snaps to a column)" : `Click the beam's first end at the working elevation (${fmt("coord", elev())}); it snaps to column tops`}<span class="muted"> · Esc to stop</span></div>}</Show>
       <Show when={mode() === "place"}><div class="toolhint">Click on the plot to place the {placing()?.replace("_", " ")} · Esc to cancel</div></Show>

@@ -28,7 +28,10 @@ pub struct End { pub p: P3, pub d: Option<P3> }
 /// What the router is asked: the ends, the lead off each attached end, the least distance between
 /// two turns, how far round the ends it may go, and levels it prefers (rack tiers, with their
 /// plan boxes: running there costs `prefer` of its length).
-pub struct Ask { pub a: End, pub z: End, pub lead: f64, pub turn: f64, pub ground: f64, pub levels: Vec<(f64, Box3)>, pub prefer: f64 }
+pub struct Ask { pub a: End, pub z: End, pub lead: f64, pub turn: f64, pub ground: f64, pub levels: Vec<(f64, Box3)>, pub prefer: f64,
+    /// Below this height a level run costs `low_cost` times its length (it is in the way of
+    /// people at grade); off by default.
+    pub low: f64, pub low_cost: f64 }
 
 /// The boxes of every part in the way, grown by `pad`: all but those `skip` names, and bolts.
 pub fn obstacles(b: &Built, pad: f64, skip: impl Fn(&Part) -> bool) -> Vec<Box3> {
@@ -80,9 +83,11 @@ pub fn find(obst: &[Box3], ask: &Ask) -> Option<Vec<P3>> {
     // The ends' own runs must be clear.
     let mut grids: Vec<Vec<f64>> = vec![];
     for k in 0..3 {
-        let mut edges: Vec<f64> = near.iter().flat_map(|o| [o.0[k] - 0.01, o.1[k] + 0.01]).collect();
-        if k == 2 { edges.extend(ask.levels.iter().map(|l| l.0)); }
-        grids.push(axis(&[s[k], e[k]], &edges, lo[k].min(s[k]).min(e[k]), hi[k].max(s[k]).max(e[k]), ask.turn));
+        let edges: Vec<f64> = near.iter().flat_map(|o| [o.0[k] - 0.01, o.1[k] + 0.01]).collect();
+        // The ends and the rack tiers' levels are kept exactly.
+        let mut must = vec![s[k], e[k]];
+        if k == 2 { must.extend(ask.levels.iter().map(|l| l.0)); }
+        grids.push(axis(&must, &edges, lo[k].min(s[k]).min(e[k]), hi[k].max(s[k]).max(e[k]), ask.turn));
     }
     let (nx, ny, nz) = (grids[0].len(), grids[1].len(), grids[2].len());
     let at = |i: usize, j: usize, k: usize| [grids[0][i], grids[1][j], grids[2][k]];
@@ -124,7 +129,8 @@ pub fn find(obst: &[Box3], ask: &Ask) -> Option<Vec<P3>> {
             let q = at(m[0], m[1], m[2]);
             if near.iter().any(|o| crosses(o, p, q)) { continue; }
             let len = (0..3).map(|k| (q[k] - p[k]).abs()).sum::<f64>();
-            let mut c = g + if cheap(p, q) { len * ask.prefer } else { len };
+            let level = (p[2] - q[2]).abs() < 1e-9;
+            let mut c = g + if cheap(p, q) { len * ask.prefer } else if level && p[2] < ask.low { len * ask.low_cost } else { len };
             if d < 6 && d != nd { c += BEND; }
             // Arriving at the end other than along its own run costs the turn into it.
             if m == ei { if let Some(ed) = end_dir { if nd != ed { c += BEND; } } }
@@ -174,7 +180,37 @@ pub fn reroute(p: &Project, cat: &Catalogue, b: &Built, l: &Line, lead: f64) -> 
     let tees: Vec<(u32, u32)> = [&l.from, &l.to].iter().filter_map(|e| if let crate::model::End::Branch { line, item, .. } = e { Some((*line, *item)) } else { None }).collect();
     let obst = obstacles(b, pad, |q| q.line == l.id || tees.contains(&(q.line, q.item)));
     let elbow = cat.fitting(&l.nps).map(|f| f.elbow_lr).unwrap_or(cat.od(&l.nps) * 1.5);
-    let ask = Ask { a, z, lead, turn: (2.0 * elbow + 0.1).max(0.3), ground: p.plot.ground, levels: vec![], prefer: 1.0 };
+    let ask = Ask { a, z, lead, turn: (2.0 * elbow + 0.1).max(0.3), ground: p.plot.ground, levels: vec![], prefer: 1.0, low: f64::NEG_INFINITY, low_cost: 1.0 };
+    find(&obst, &ask)
+}
+
+/// Headroom at grade: below it a level run is in the way (m above grade).
+pub const HEADROOM: f64 = 2.2;
+/// What a run on a rack tier costs, per metre, against one metre elsewhere.
+pub const ON_RACK: f64 = 0.25;
+
+/// A route for a new line of size `nps` between two ends (0.4.2): round everything in the way,
+/// on a pipe rack's tier where one is near (its runs there cost a quarter), and not low across
+/// the plot where people walk.
+pub fn between(p: &Project, cat: &Catalogue, b: &Built, a: End, z: End, nps: &str, lead: f64) -> Option<Vec<P3>> {
+    let od = cat.od(nps);
+    let fl = cat.flange(nps, p.settings.rating).map(|f| f.od).unwrap_or(od * 2.0);
+    let c = p.settings.clearance;
+    // Steel is passed by the pipe (flanges sit at joints, clear of the beams); the rest by the flange.
+    let steel = |q: &Part| matches!(q.kind, "steel" | "rack" | "deck" | "stair" | "platform");
+    let mut obst = obstacles(b, od / 2.0 + c + 0.005, |q| !steel(q));
+    obst.extend(obstacles(b, fl / 2.0 + c + 0.01, steel));
+    let mut levels = vec![];
+    for r in &p.racks {
+        let (u, v, len) = crate::rack::axes(r);
+        let half = (r.width / 2.0 - 0.35).max(0.1);
+        let corners = [add(r.a, mul(v, half)), add(r.a, mul(v, -half)), add(add(r.a, mul(u, len)), mul(v, half)), add(add(r.a, mul(u, len)), mul(v, -half))];
+        let lo = [corners.iter().map(|q| q[0]).fold(f64::INFINITY, f64::min), corners.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min), 0.0];
+        let hi = [corners.iter().map(|q| q[0]).fold(f64::NEG_INFINITY, f64::max), corners.iter().map(|q| q[1]).fold(f64::NEG_INFINITY, f64::max), 0.0];
+        for t in &r.tiers { levels.push((crate::rack::on_tier(*t, od, 0.0), (lo, hi))); }
+    }
+    let elbow = cat.fitting(nps).map(|f| f.elbow_lr).unwrap_or(od * 1.5);
+    let ask = Ask { a, z, lead, turn: (2.0 * elbow + 0.1).max(0.3), ground: p.plot.ground, levels, prefer: ON_RACK, low: p.plot.ground + HEADROOM, low_cost: 1.5 };
     find(&obst, &ask)
 }
 
@@ -185,7 +221,7 @@ mod tests {
     #[test]
     fn a_route_goes_round_a_box_with_room_for_its_elbows() {
         let obst = vec![([4.0, -1.0, 0.0], [6.0, 1.0, 3.0])];
-        let ask = Ask { a: End { p: [0.0, 0.0, 1.0], d: Some([1.0, 0.0, 0.0]) }, z: End { p: [10.0, 0.0, 1.0], d: Some([-1.0, 0.0, 0.0]) }, lead: 0.5, turn: 0.6, ground: 0.0, levels: vec![], prefer: 1.0 };
+        let ask = Ask { a: End { p: [0.0, 0.0, 1.0], d: Some([1.0, 0.0, 0.0]) }, z: End { p: [10.0, 0.0, 1.0], d: Some([-1.0, 0.0, 0.0]) }, lead: 0.5, turn: 0.6, ground: 0.0, levels: vec![], prefer: 1.0, low: f64::NEG_INFINITY, low_cost: 1.0 };
         let pts = find(&obst, &ask).unwrap();
         // Square, clear of the box, and leaving and arriving along the ends' directions.
         for w in pts.windows(2) {

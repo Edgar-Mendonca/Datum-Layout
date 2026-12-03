@@ -1,5 +1,19 @@
 # What's new in Datum Layout
 
+## 0.4.2 — 2026-12-03
+Auto-route between two nozzles, along racks.
+
+- **Auto-route** (Piping): click a nozzle (or a tee's branch end), then the one to route to. The engine finds the way and adds the line, with its elbows, flanges and reducers placed as for any line.
+- **How the way is found:**
+  - it goes round equipment, steel, platforms and other lines, with the clearance;
+  - it leaves and arrives along each nozzle's own run;
+  - its turns are an elbow's room apart, with as few bends as it can.
+- **Along racks:** a run on a pipe rack's tier counts for a quarter of its length, and a run below 2.2 m outside a rack counts for one and a half times its length. So a line between two vessels goes up onto the rack, its shoes on the tier beams, rather than across the plot at head height.
+- **Rests on the bents:** where the new line runs along a rack's tier, it gets a rest on each bent it crosses.
+- **Route Again** shares the same router. Its button now reads "Auto-route" beside it on the ribbon.
+
+Next: move and turn nozzles in 3D, and start a line from a nozzle (0.4.3).
+
 ## 0.4.1 — 2026-12-03
 Route Again goes round what a line clashes with.
 

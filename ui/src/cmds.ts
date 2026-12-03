@@ -27,8 +27,13 @@ export const finishRoute = async (to: RouteFrom, keepLast = false) => {
   const r = route(); if (!r?.from) return;
   const via = keepLast ? r.via.slice(0, -1) : r.via;
   const end = to.kind === "point" ? { kind: "point", p: to.p } : to;
-  const o = await act({ Route: { from: r.from, via, to: end, nps: r.nps } });
-  if (o?.created.length) { setSel({ kind: "line", id: o.created[0] }); toast(`Line ${o.p.lines.find(l => l.id === o.created[0])?.number} routed: elbows, flanges and reducers are placed for you.`, true); }
+  const o = await act(r.auto ? { AutoRoute: { from: r.from, to: end, nps: r.nps } } : { Route: { from: r.from, via, to: end, nps: r.nps } });
+  if (o?.created.length) {
+    const l = o.p.lines.find(x => x.id === o.created[0]);
+    const rests = l?.items.filter(i => i.kind === "support").length ?? 0;
+    setSel({ kind: "line", id: o.created[0] });
+    toast(r.auto ? `Line ${l?.number} routed by the engine: round what is in the way${rests ? `, along the rack with ${rests} rest${rests === 1 ? "" : "s"} on its bents` : ""}.` : `Line ${l?.number} routed: elbows, flanges and reducers are placed for you.`, true);
+  }
   setRoute(null); setMode("select");
 };
 
@@ -208,6 +213,8 @@ export const C = {
 
   // ---------- piping ----------
   route: () => { setPlacing(null); setRoute({ from: null, start: null, via: [], nps: project()?.settings.nps ?? "6" }); setMode("route"); },
+  /** Auto-route (0.4.2): click two nozzles (or tee branch ends); the engine finds the way. */
+  autoRoute: () => { setPlacing(null); setRoute({ from: null, start: null, via: [], nps: project()?.settings.nps ?? "6", auto: true }); setMode("route"); },
   cancelTool: () => { setRoute(null); setPlacing(null); setSteelTool(null); setMode("select"); },
   /** Places steel: a column with one click (grade to the working elevation), a beam or brace with two. */
   steel: (role: "column" | "beam" | "brace" | "rack" | "deck" | "stair") => { setRoute(null); setPlacing(null); setSel(null); setSteelTool({ role, first: null }); setMode("steel"); },
