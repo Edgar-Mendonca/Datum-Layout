@@ -125,6 +125,7 @@
         "Routing finished off: tier snap when dragging, guides and anchors on auto-routed lines, a wider search, riser clamps checked, quicker large plants (0.4.5)",
         "Pump types: API 610 OH1–OH6, BB1–BB5 and vertical VS1–VS7, chosen on the card (0.4.6)",
         "Compressor types (split, barrel, integrally geared, screw, 2–6 throw reciprocating), drivers, gearboxes and positive-displacement pumps (0.4.7)",
+        "Machinery trains: driver, gearbox and compressor or pump on one base frame, shafts lined up (0.4.8)",
         "Compressors (centrifugal, integrally geared, screw, reciprocating), motors, turbines and gearboxes, and positive-displacement pumps",
         "Machinery trains: driver, gearbox and machine on one baseplate",
         "Skids: lube oil consoles, seal gas panels, dosing, instrument air, nitrogen, fuel gas and metering",

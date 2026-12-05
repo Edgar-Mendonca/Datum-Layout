@@ -31,6 +31,7 @@ pub fn fields(k: EquipKind) -> Vec<(&'static str, &'static str)> {
         EquipKind::Driver => vec![("d", "Body diameter (a gas turbine: exhaust stack)"), ("l", "Length"), ("h", "Shaft centreline above base"), ("w", "Base width")],
         EquipKind::Gearbox => vec![("l", "Length"), ("w", "Width"), ("h", "Input shaft centreline above base"), ("d", "Output shaft offset above input")],
         EquipKind::PdPump => vec![("l", "Baseplate length"), ("w", "Baseplate width"), ("h", "Shaft centreline above base"), ("d", "Pump end size"), ("d2", "Motor diameter"), ("l2", "Motor length")],
+        EquipKind::Train => vec![("d", "Driven casing diameter"), ("l", "Driven casing length"), ("w", "Baseplate width")],
         EquipKind::VerticalPump => vec![("d", "Bowl diameter"), ("h", "Discharge centreline above base"), ("elev", "Setting depth below base"), ("w", "Discharge head width"), ("d2", "Motor diameter"), ("l2", "Motor length")],
     }
 }
@@ -62,6 +63,11 @@ pub fn variants(k: EquipKind) -> Vec<(&'static str, &'static str)> {
         EquipKind::PdPump => vec![
             ("plunger", "Plunger, reciprocating (API 674)"), ("screw", "Screw, twin rotor (API 676)"),
             ("gear", "Gear (API 676)"), ("metering", "Metering, diaphragm (API 675)"),
+        ],
+        EquipKind::Train => vec![
+            ("motor_comp", "Motor and centrifugal compressor"), ("motor_gb_comp", "Motor, gearbox and centrifugal compressor"),
+            ("st_comp", "Steam turbine and centrifugal compressor"), ("gt_gb_comp", "Gas turbine, gearbox and centrifugal compressor"),
+            ("motor_gb_pump", "Motor, gearbox and barrel pump (BB5)"), ("st_pump", "Steam turbine and barrel pump (BB5)"),
         ],
         EquipKind::VerticalPump => vec![
             ("VS1", "VS1 · wet pit, diffuser bowls"), ("VS2", "VS2 · wet pit, volute"), ("VS3", "VS3 · wet pit, axial flow"),
@@ -165,8 +171,7 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
         }
         (EquipKind::Gearbox, v) => {
             let d = Dims { l: 1.2, w: 1.0, h: 1.0, d: if v == "epicyclic" { 0.0 } else { 0.45 }, ..Dims::default() };
-            let side = if v == "epicyclic" { d.w * 0.45 } else { d.w / 2.0 };
-            e.nozzles = vec![n("LO", "1", [0.0, side + 0.2, d.h + d.d * 0.5 + 0.1], [0.0, 1.0, 0.0], "Lube oil in"), n("LD", "2", [d.l * 0.25, -(side + 0.2), 0.45], [0.0, -1.0, 0.0], "Lube oil drain")];
+            e.nozzles = gear_nozzles(&d, v);
             e.data = data(&[("Type", if v == "epicyclic" { "Epicyclic" } else { "Parallel shaft" }), ("Ratio", "3.2"), ("Rated power", "2 MW")]);
             e.dims = d;
         }
@@ -187,6 +192,26 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
             e.data = data(&[("Type", variants(EquipKind::PdPump).iter().find(|x| x.0 == v).map(|x| x.1).unwrap_or("")), ("Flow", match v { "metering" => "50 l/h", "gear" => "5 m³/h", "screw" => "60 m³/h", _ => "12 m³/h" }), ("Discharge pressure", match v { "plunger" => "250 bar", "metering" => "40 bar", _ => "16 bar" })]);
             e.dims = d;
         }
+        (EquipKind::Train, v) => {
+            let pump = v.ends_with("pump");
+            e.dims = Dims { d: if pump { 0.7 } else { 1.4 }, l: if pump { 1.8 } else { 2.0 }, ..Dims::default() };
+            let t = train(&e.dims, v, e.dims.w);
+            e.dims.w = t.w;
+            let r = e.dims.d / 2.0;
+            let top = t.hs + r * if pump { 1.08 } else { 1.0 } + 0.3;
+            let (s, dn) = if pump { ("8", "6") } else { ("16", "12") };
+            e.nozzles = vec![n("S", s, [t.xc - t.lc * 0.25, 0.0, top], [0.0, 0.0, 1.0], "Suction"), n("D", dn, [t.xc + t.lc * 0.25, 0.0, top], [0.0, 0.0, 1.0], "Discharge")];
+            // The driver's connections, and the gearbox's (turned end for end).
+            for m in &t.drv.nozzles { let mut m = m.clone(); m.pos = add(m.pos, [t.xd, 0.0, t.zd]); e.nozzles.push(m); }
+            if let Some((g, xg, zg)) = &t.gb {
+                for m in &g.nozzles { let mut m = m.clone(); m.pos = add(rot_z(m.pos, 180.0), [*xg, 0.0, *zg]); m.dir = rot_z(m.dir, 180.0); e.nozzles.push(m); }
+            }
+            let name = variants(EquipKind::Train).iter().find(|x| x.0 == v).map(|x| x.1).unwrap_or("");
+            let drv = t.drv.data.iter().find(|x| x.0 == "Type").map(|x| x.1.clone()).unwrap_or_default();
+            e.data = vec![("Type".into(), name.into()), ("Driver".into(), drv), ("Gearbox".into(), if t.gb.is_some() { "Parallel shaft, speed increaser" } else { "None, direct coupled" }.into()),
+                ("Driven".into(), if pump { "Barrel pump, multistage (BB5)" } else { "Centrifugal compressor" }.into()),
+                ("Power".into(), match v { "gt_gb_comp" => "25 MW", "motor_comp" | "motor_gb_comp" => "8 MW", "st_comp" => "2.5 MW", _ => "2 MW" }.into())];
+        }
         (EquipKind::VerticalPump, v) => {
             let can = matches!(v, "VS6" | "VS7");
             let d = Dims { d: 0.5, h: 1.0, elev: if can { 4.0 } else { 6.0 }, w: 0.9, d2: 0.7, l2: 1.3, l: 0.0 };
@@ -199,6 +224,90 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
         _ => {}
     }
     e
+}
+
+/// A gearbox's lube oil connections: in on top of one side, the drain low on the other.
+fn gear_nozzles(d: &Dims, v: &str) -> Vec<Nozzle> {
+    let side = if v == "epicyclic" { d.w * 0.45 } else { d.w / 2.0 };
+    let n = |tag: &str, nps: &str, pos: P3, dir: P3, service: &str| Nozzle { tag: tag.into(), nps: nps.into(), rating: 300, facing: "RF".into(), pos, dir, proj: 0.2, service: service.into() };
+    vec![n("LO", "1", [0.0, side + 0.2, d.h + d.d * 0.5 + 0.1], [0.0, 1.0, 0.0], "Lube oil in"), n("LD", "2", [d.l * 0.25, -(side + 0.2), 0.45], [0.0, -1.0, 0.0], "Lube oil drain")]
+}
+
+/// A machinery train laid out (0.4.8), in its own axes: the driven machine at -X, then the
+/// gearbox (turned end for end, its high output shaft towards the driven machine) and the driver,
+/// all on one base frame; shafts lined up, the driver and gearbox raised on pedestals when the
+/// driven shaft is higher.
+pub struct Train {
+    /// Base frame top, baseplate width, overall length.
+    pub zb: f64,
+    pub w: f64,
+    pub len: f64,
+    /// The driven shaft's height, its casing's centre and length.
+    pub hs: f64,
+    pub xc: f64,
+    pub lc: f64,
+    /// The driver (an item of its own kind), where it stands and how high its base is.
+    pub drv: Equipment,
+    pub xd: f64,
+    pub zd: f64,
+    /// The gearbox, if any: the item, its centre and base height.
+    pub gb: Option<(Equipment, f64, f64)>,
+    /// Couplings: from, to, at height.
+    pub couplings: Vec<(f64, f64, f64)>,
+}
+
+/// What a train type is made of: driver type, a gearbox or not, a pump (or a compressor).
+fn train_parts(v: &str) -> (&'static str, bool, bool) {
+    match v {
+        "motor_gb_comp" => ("motor_large", true, false),
+        "st_comp" => ("steam_turbine", false, false),
+        "gt_gb_comp" => ("gas_turbine", true, false),
+        "motor_gb_pump" => ("motor_large", true, true),
+        "st_pump" => ("steam_turbine", false, true),
+        _ => ("motor_large", false, false),
+    }
+}
+
+/// Lays a train out from its sizes and type; `w` is its baseplate width (0: wide enough).
+pub fn train(d: &Dims, v: &str, w: f64) -> Train {
+    let (dv, has_gb, _) = train_parts(v);
+    let zb = 0.3;
+    let r = d.d / 2.0;
+    let drv = new_variant(EquipKind::Driver, dv, "");
+    let gb = has_gb.then(|| {
+        let mut g = new_variant(EquipKind::Gearbox, "parallel", "");
+        g.dims = if dv == "gas_turbine" { Dims { l: 2.0, w: 1.8, d: 0.6, ..Dims::default() } } else { Dims { l: 1.4, w: 1.2, d: 0.5, ..Dims::default() } };
+        g.dims.h = drv.dims.h;
+        g.nozzles = gear_nozzles(&g.dims, "parallel");
+        g
+    });
+    let h_in = zb + drv.dims.h;
+    let h_out = h_in + gb.as_ref().map(|g| g.dims.d).unwrap_or(0.0);
+    let hs = h_out.max(zb + r * 1.25 + 0.25);
+    let lift = hs - h_out;
+    // Along the shaft from the driven machine's free end.
+    let lc = d.l;
+    let xc = 0.3 + lc / 2.0;
+    let mut x = lc + 0.6;
+    let mut couplings = vec![(x, x + 0.6, hs)];
+    x += 0.6;
+    let gb = gb.map(|g| {
+        let xg = x + 0.2 + g.dims.l / 2.0;
+        x = xg + g.dims.l / 2.0 + 0.2;
+        couplings.push((x, x + 0.6, h_in + lift));
+        x += 0.6;
+        (g, xg, zb + lift)
+    });
+    let xd = x + 0.25 + drv.dims.l / 2.0;
+    let len = xd + drv.dims.l / 2.0 + 0.3;
+    let s = -len / 2.0;
+    let wmin = drv.dims.w.max(gb.as_ref().map(|g| g.0.dims.w + 0.5).unwrap_or(0.0)).max(d.d * 1.4) + 0.3;
+    Train {
+        zb, w: if w > 0.0 { w.max(1.0) } else { wmin }, len, hs, xc: xc + s, lc,
+        xd: xd + s, zd: zb + lift, drv,
+        gb: gb.map(|(g, xg, zg)| (g, xg + s, zg)),
+        couplings: couplings.into_iter().map(|(a, b, z)| (a + s, b + s, z)).collect(),
+    }
 }
 
 /// Where a positive-displacement pump's pump end sits along its baseplate.
@@ -318,7 +427,7 @@ fn new_plain(kind: EquipKind, tag: &str) -> Equipment {
             (d.clone(), vec![n("N1", "8", [-xh, 0.0, d.h + 0.45 + 0.2], [0.0, 0.0, 1.0], "Inlet"), n("N2", "6", [xh, 0.0, d.h - 0.15 - 0.2], [0.0, 0.0, -1.0], "Outlet")],
              vec![("Duty", "3 MW"), ("Fans", "2, 22 kW each"), ("Design", "20 bar, 180 °C")])
         }
-        EquipKind::VerticalPump | EquipKind::Driver | EquipKind::Gearbox | EquipKind::PdPump => {
+        EquipKind::VerticalPump | EquipKind::Driver | EquipKind::Gearbox | EquipKind::PdPump | EquipKind::Train => {
             // Filled in by `new_variant` (its first variant).
             (Dims::default(), vec![], vec![])
         }
@@ -876,6 +985,34 @@ fn body(e: &Equipment) -> Vec<Shape> {
                 }
                 if !matches!(vr, "VS4" | "VS5") { v.push(Shape::Frustum { a: [0.0, 0.0, deep + 0.3], b: [0.0, 0.0, deep], r1: r, r2: r * 1.4 }); }
             }
+        }
+        EquipKind::Train => {
+            // The base frame; the driven casing on its pedestal with bearing housings each end;
+            // the coupling guards; the gearbox and the driver, raised on pedestals if need be.
+            let t = train(d, variant(e), d.w);
+            let pump = variant(e).ends_with("pump");
+            v.push(bx([0.0, 0.0, t.zb / 2.0], [t.len / 2.0, t.w / 2.0, t.zb / 2.0]));
+            let (xa, xb) = (t.xc - t.lc / 2.0, t.xc + t.lc / 2.0);
+            if pump {
+                v.push(tx(xa, xb, t.hs, r * 1.08));
+                for x0 in [xa - 0.1, xb] { v.push(tx(x0, x0 + 0.1, t.hs, r * 1.25)); }
+            } else {
+                v.push(tx(xa, xb, t.hs, r));
+                v.push(bx([t.xc, 0.0, t.hs], [t.lc / 2.0 + 0.05, r * 1.1, 0.03]));
+            }
+            v.push(bx([t.xc, 0.0, (t.hs + t.zb) / 2.0], [t.lc * 0.4, r * 0.8, ((t.hs - t.zb) / 2.0).max(0.02)]));
+            for (x0, x1) in [(xa - 0.3, xa - 0.1), (xb + 0.1, xb + 0.3)] {
+                v.push(tx(x0, x1, t.hs, r * 0.35));
+                v.push(bx([(x0 + x1) / 2.0, 0.0, (t.hs + t.zb) / 2.0], [0.08, r * 0.3, ((t.hs - t.zb) / 2.0).max(0.02)]));
+            }
+            for &(a, b, zz) in &t.couplings { guard(&mut v, a, b, zz, 0.18); }
+            if t.zd > t.zb + 0.01 {
+                let hh = (t.zd - t.zb) / 2.0;
+                v.push(bx([t.xd, 0.0, t.zb + hh], [t.drv.dims.l / 2.0, t.drv.dims.w * 0.45, hh]));
+                if let Some((g, xg, _)) = &t.gb { v.push(bx([*xg, 0.0, t.zb + hh], [g.dims.l / 2.0, g.dims.w * 0.45, hh])); }
+            }
+            for s in body(&t.drv) { v.push(place(&s, [t.xd, 0.0, t.zd], 0.0)); }
+            if let Some((g, xg, zg)) = &t.gb { for s in body(g) { v.push(place(&s, [*xg, 0.0, *zg], 180.0)); } }
         }
         EquipKind::Package => {
             // Skid of two main beams and cross members, the equipment enclosure, a control panel.

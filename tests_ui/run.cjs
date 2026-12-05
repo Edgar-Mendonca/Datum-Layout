@@ -590,7 +590,7 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   for (const k of eqKinds) { await p.dblclick(`.partsp details.catgrp .cattile[data-kind="${k}"]`); await settle(250); }
   check("a click on a part never moves the list (Recent keeps its height)", await p.$eval(".partsp details.catgrp", el => el.open));
   st = await state();
-  check("all twenty-one equipment types place from the Parts panel", eqKinds.length === 21 && st.p.equipment.length === 21, `${eqKinds.length} ${st.p.equipment.length}`);
+  check("all twenty-two equipment types place from the Parts panel", eqKinds.length === 22 && st.p.equipment.length === 22, `${eqKinds.length} ${st.p.equipment.length}`);
   check("every type is drawn with its nozzles", (await ask("scene")).ok.parts.filter(q => q.kind === "nozzle").length >= 17 * 2 + 1);
   const ck = (await ask("check")).ok;
   check("placed apart, they do not clash", !ck.some(i => i.kind === "clash"), JSON.stringify(ck.map(i => i.text).slice(0, 3)));
@@ -612,6 +612,15 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   await p.click('.insp .itabs button:has-text("General")'); await settle(200);
   await p.selectOption(".insp select.eqvariant", "geared"); await settle(700);
   check("a compressor becomes integrally geared from its card", (await state()).p.equipment.find(e => e.id === compE.id).variant === "geared");
+  await p.keyboard.press("Escape"); await settle(150);
+  // (0.4.8) A machinery train becomes a gas turbine train: the fuel gas and lube oil come with it.
+  const trainE = st.p.equipment.find(e => e.kind === "train");
+  await p.click(`.tree .ti[data-id="${trainE.id}"]`); await settle(300);
+  await p.click('.insp .itabs button:has-text("General")'); await settle(200);
+  await p.selectOption(".insp select.eqvariant", "gt_gb_comp"); await settle(700);
+  const trainA = (await state()).p.equipment.find(e => e.id === trainE.id);
+  check("a machinery train becomes a gas turbine train from its card", trainA.variant === "gt_gb_comp" && ["S", "D", "FG", "LO"].every(t => trainA.nozzles.some(n => n.tag === t)) && !trainA.nozzles.some(n => n.tag === "CWS"), trainA.nozzles.map(n => n.tag).join(","));
+  if (shots) { await p.keyboard.press("Escape"); await shot("train-gt"); }
   await p.keyboard.press("Escape"); await settle(150);
 
   // 8g. Steel (0.3.0): two columns, a beam between their tops, a brace; the card changes a section.

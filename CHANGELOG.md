@@ -1,5 +1,23 @@
 # What's new in Datum Layout
 
+## 0.4.8 — 2026-12-05
+Machinery trains: the third step of the equipment library.
+
+- **Machinery train** (new): a driver, a gearbox if it needs one, and the machine it drives, on one base frame and lined up on the shaft, with a coupling guard at each coupling. It moves, turns and copies as one item.
+- **Six types**, chosen on its card:
+  - motor and centrifugal compressor;
+  - motor, gearbox and centrifugal compressor;
+  - steam turbine and centrifugal compressor;
+  - gas turbine, gearbox and centrifugal compressor;
+  - motor, gearbox and barrel pump (BB5);
+  - steam turbine and barrel pump (BB5).
+- **Shafts line up for you:** the gearbox is turned so its high output shaft meets the driven machine, and the driver and gearbox stand on pedestals when the driven shaft is higher.
+- **Connections:** suction and discharge on the driven machine; the driver's cooling water, steam or fuel gas connections, and the gearbox's lube oil in and drain, come with them.
+- **Changing the type** keeps the suction and discharge and their lines. Connections the new type does not have are removed, unless a line uses one (for any item, not only trains).
+- **Finding it:** Parts › Machinery trains, drivers and gearboxes; search "train" or "string". A new help card explains it.
+
+Next: skids (0.4.9).
+
 ## 0.4.7 — 2026-12-05
 Compressors, drivers, gearboxes and positive-displacement pumps: the second step of the equipment library.
 

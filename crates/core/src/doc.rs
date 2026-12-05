@@ -769,8 +769,10 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             let vs = crate::equipment::variants(e.kind);
             if !vs.iter().any(|v| v.0 == variant) { return Err(format!("{} has no type {variant}.", e.kind.name())); }
             let fresh = crate::equipment::new_variant(e.kind, &variant, &e.tag);
-            // Nozzles the new type has keep their size, rating, service and lines; others stay.
-            let mut nozzles = e.nozzles.clone();
+            // Nozzles the new type has keep their size, rating, service and lines; others stay while
+            // a line uses them (0.4.8: a train's driver connections go with its driver).
+            let used = |t: &str| p.lines.iter().any(|l| [&l.from, &l.to].iter().any(|x| matches!(x, End::Nozzle { equip: q, nozzle: n } if *q == e.id && n == t)));
+            let mut nozzles: Vec<_> = e.nozzles.iter().filter(|n| fresh.nozzles.iter().any(|f| f.tag == n.tag) || used(&n.tag)).cloned().collect();
             for f in &fresh.nozzles {
                 match nozzles.iter_mut().find(|n| n.tag == f.tag) {
                     Some(n) => { n.pos = f.pos; n.dir = f.dir; n.proj = f.proj; }

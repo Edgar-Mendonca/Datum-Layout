@@ -107,10 +107,13 @@ pub enum EquipKind {
     Gearbox,
     /// A positive-displacement pump (0.4.7): plunger, screw, gear, metering.
     PdPump,
+    /// A machinery train (0.4.8): a driver, a gearbox if it has one, and the driven machine on one
+    /// baseplate, lined up on the shaft.
+    Train,
 }
 
 impl EquipKind {
-    pub const ALL: [EquipKind; 21] = [EquipKind::VerticalVessel, EquipKind::HorizontalDrum, EquipKind::Tank, EquipKind::Column, EquipKind::Pump, EquipKind::Exchanger, EquipKind::Sphere, EquipKind::Filter, EquipKind::Agitated, EquipKind::Heater, EquipKind::InlinePump, EquipKind::Compressor, EquipKind::RecipCompressor, EquipKind::Kettle, EquipKind::PlateHx, EquipKind::AirCooler, EquipKind::Package, EquipKind::VerticalPump, EquipKind::Driver, EquipKind::Gearbox, EquipKind::PdPump];
+    pub const ALL: [EquipKind; 22] = [EquipKind::VerticalVessel, EquipKind::HorizontalDrum, EquipKind::Tank, EquipKind::Column, EquipKind::Pump, EquipKind::Exchanger, EquipKind::Sphere, EquipKind::Filter, EquipKind::Agitated, EquipKind::Heater, EquipKind::InlinePump, EquipKind::Compressor, EquipKind::RecipCompressor, EquipKind::Kettle, EquipKind::PlateHx, EquipKind::AirCooler, EquipKind::Package, EquipKind::VerticalPump, EquipKind::Driver, EquipKind::Gearbox, EquipKind::PdPump, EquipKind::Train];
     pub fn name(self) -> &'static str {
         match self {
             EquipKind::VerticalVessel => "Vertical vessel",
@@ -134,6 +137,7 @@ impl EquipKind {
             EquipKind::Driver => "Driver (motor or turbine)",
             EquipKind::Gearbox => "Gearbox",
             EquipKind::PdPump => "Positive-displacement pump",
+            EquipKind::Train => "Machinery train",
         }
     }
     /// The DEXPI class name.
@@ -160,6 +164,7 @@ impl EquipKind {
             EquipKind::Driver => "ElectricMotor",
             EquipKind::Gearbox => "Gearbox",
             EquipKind::PdPump => "ReciprocatingPump",
+            EquipKind::Train => "CustomEquipment",
         }
     }
     pub fn prefix(self) -> &'static str {
@@ -184,6 +189,7 @@ impl EquipKind {
             EquipKind::Driver => "DR",
             EquipKind::Gearbox => "GB",
             EquipKind::PdPump => "P",
+            EquipKind::Train => "K",
         }
     }
 }

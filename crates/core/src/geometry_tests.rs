@@ -1069,3 +1069,34 @@ fn compressors_drivers_gearboxes_and_pd_pumps_change_type_on_their_card() {
         d.apply(Op::Delete { ids: vec![id] }, &cat).unwrap();
     }
 }
+
+#[test]
+fn a_machinery_train_lines_up_its_shafts_and_changes_type_as_one_item() {
+    let cat = Catalogue::builtin();
+    // Each type: the couplings meet the driven shaft and the driver's (through the gearbox's two).
+    for (code, _) in crate::equipment::variants(EquipKind::Train) {
+        let e = crate::equipment::new_variant(EquipKind::Train, code, "K-1");
+        let t = crate::equipment::train(&e.dims, code, e.dims.w);
+        assert!((t.couplings[0].2 - t.hs).abs() < 1e-9, "{code}");
+        let last = t.couplings.last().unwrap().2;
+        assert!((last - (t.zd + t.drv.dims.h)).abs() < 1e-9, "{code}: the driver's shaft meets its coupling");
+        if let Some((g, _, zg)) = &t.gb {
+            assert!((zg + g.dims.h + g.dims.d - t.hs).abs() < 1e-9 && (zg + g.dims.h - last).abs() < 1e-9, "{code}: the gearbox's shafts");
+        }
+        // Couplings lie between the machines, in order along the shaft.
+        assert!(t.couplings.windows(2).all(|w| w[0].1 <= w[1].0) && t.couplings[0].0 > t.xc + t.lc / 2.0 && t.couplings.last().unwrap().1 < t.xd, "{code}");
+        let tags: std::collections::HashSet<_> = e.nozzles.iter().map(|n| n.tag.clone()).collect();
+        assert_eq!(tags.len(), e.nozzles.len(), "{code}: nozzle tags are unique");
+    }
+    // A train that becomes a gas turbine train: its motor's cooling water goes, the fuel gas and the
+    // gearbox's lube oil come; suction and discharge keep their lines.
+    let mut d = Doc::new(Project::new());
+    let k = d.apply(Op::AddEquipment { kind: EquipKind::Train, pos: [0.0, 0.0, 0.0] }, &cat).unwrap()[0];
+    d.apply(Op::Route { from: RouteEnd::Nozzle { equip: k, nozzle: "S".into() }, via: vec![], to: RouteEnd::Point { p: [-6.0, 0.0, 6.0] }, nps: None }, &cat).unwrap();
+    d.apply(Op::SetVariant { equip: k, variant: "gt_gb_comp".into() }, &cat).unwrap();
+    let e = d.p.equip(k).unwrap();
+    let has = |t: &str| e.nozzles.iter().any(|n| n.tag == t);
+    assert!(has("S") && has("D") && has("FG") && has("LO") && has("LD") && !has("CWS"), "{:?}", e.nozzles.iter().map(|n| &n.tag).collect::<Vec<_>>());
+    assert!(e.data.iter().any(|x| x.0 == "Type" && x.1.starts_with("Gas turbine")));
+    assert!(d.p.lines.iter().any(|l| matches!(&l.from, End::Nozzle { equip, nozzle } if *equip == k && nozzle == "S")));
+}

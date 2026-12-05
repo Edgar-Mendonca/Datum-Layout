@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | **Product** | Datum Layout: 3D plant layout and piping (place equipment from datasheet sizes, route lines between nozzles with spec elbows, reducers and flanges, drop fittings that snap, check clashes, list lines and materials, hand each line to Datum Pipe) |
-| **Current version** | 0.4.7 (2026-12-05) |
+| **Current version** | 0.4.8 (2026-12-05) |
 | **Repo** | `Edgar-Mendonca/Datum-Layout` · branch `claude/hopeful-edison-d99owj` (the first branch pushed, so the default branch) |
 | **Stack** | Rust engine (`crates/core`, parry3d for clashes), Tauri 2, SolidJS + strict TypeScript, three.js for the 3D view; no Python |
 | **Identifier** | `com.edgarmendonca.datumlayout` · files `.dlayout` (JSON, `format` 1) · installer `DatumLayout-x.y.z-setup.exe` + `SHA256SUMS.txt` · publisher "Datum" |
@@ -165,6 +165,7 @@ Bump both Cargo.toml versions, add the CHANGELOG section, keep `docs/site.json` 
 | 0.4.6 (2026-12-05) | The user, on a large project, asked for many more equipment assets (machinery after API, skids, refrigeration, coolers) and shared private P&ID legend drawings (DWG). **Their files are private: never committed, never quoted or named in anything public (code, CHANGELOG, help, site, commits)**; they stay in the session's uploads/scratchpad. The DWGs could not be read here (compressed DWG; building LibreDWG was refused by the session's permission check): ask for PDF or DXF exports. Agreed order, numbered on in 0.4: pumps (0.4.6), compressors/drivers/gearboxes/PD pumps, trains, skids, refrigeration and cooling, actuated valves and PSVs. Project-specific assets belong in a private pack of templates on the user's PC | User's choice; privacy of their project |
 | 0.4.6 | Equipment variants: `Equipment.variant` (code; empty = the kind's first), `equipment::variants(kind)`, `new_variant`, `variant(e)`; shapes dispatch on it; `Op::SetVariant` keeps nozzle sizes, ratings and lines (moves typical nozzles to the variant's places) and routes skewed lines again (`doc::set_and_square`, shared with MoveNozzle). Pump OH2 (first, as before), OH1, BB1–BB5; InlinePump OH3–OH6; new `EquipKind::VerticalPump` VS1–VS7 whose column hangs below its base by `elev` (the only kind allowed below grade in the nozzle test). The catalogue output carries `variants` | Many types without many kinds |
 | 0.4.7 | Machinery by type on the variants framework: Compressor split/barrel/geared/screw, RecipCompressor throws "2"/"4"/"6" (4 and 6 with pulsation bottles), new kinds `Driver` (motor, motor_large, steam_turbine, gas_turbine; a plain motor has no nozzles, the only kind allowed none), `Gearbox` (parallel, epicyclic; LO/LD), `PdPump` (plunger, screw, gear, metering). `Op::SetVariant` updates only the datasheet's own type key ("API 610 type", "Type", "Throws"). `package::kind_of` maps PD pumps before centrifugal, then motor/turbine and gearbox | One framework for every machine |
+| 0.4.8 | `EquipKind::Train` (22 kinds): one item laid out by `equipment::train(dims, variant, w)` from real Driver and Gearbox items (their bodies and nozzles reused, the gearbox turned 180° so its high output faces the driven casing at -X); shafts aligned, driver and gearbox lifted on pedestals when the driven shaft is higher. Fields only d, l (driven casing) and w. `Op::SetVariant` now drops nozzles the new type lacks unless a line uses them | A train is one item to place and move; sub-machines stay drawn by their own code |
 | 0.1.4 (2026-11-08) | **Parked: a shared "Datum Library"** (data only: tables with sources, checks, a browsable web page; no generator, no installer). The tables keep being built now in Layout's catalogue, in the plug-in-pack format, so they can move there unchanged. Build the library repo when a second app needs the same table (Schema's pipe classes, Pipe's flange and valve weights, Mesh's fasteners); each app then copies a fixed version into its own build (fully offline). An in-app download and update channel only if the data grows large (vendor models) | The user, after weighing it: today the overlap is mostly pipe sizes, apps release often enough to carry data updates, and the download channel is the costly part. Generators stay in each app (each needs its own form: ports, solids, elements) |
 | 0.1.0 | Everything built for 0.1 shipped in 0.1.0, because the engine came together in one piece; 0.1.1–0.1.4 polish and prove each part of the plan in its order | Releasing a deliberately cut-down 0.1.0 would only hide working code |
 
@@ -220,7 +221,8 @@ Bump both Cargo.toml versions, add the CHANGELOG section, keep `docs/site.json` 
 | 0.4.5 | Routing finished off: tier snap when dragging runs and corners; guides and an anchor on auto-routed lines; the router looks up to 30 m out; riser clamps need steel beside them; large plants a quarter lighter | ✅ |
 | 0.4.6 | Pump types (API 610): variants per item; Centrifugal pump OH1, OH2, BB1–BB5; Inline pump OH3–OH6; new Vertical pump VS1–VS7; type on the card, lines follow | ✅ |
 | 0.4.7 | Compressors (split, barrel, integrally geared, screw; recip 2/4/6 throws with bottles), new Driver, Gearbox and Positive-displacement pump items; type on the card | ✅ |
-| 0.4.x Routing, and the equipment library | 0.4.0–0.4.5 routing ✅; 0.4.6 pump types ✅; 0.4.7 compressors, drivers, gearboxes, PD pumps ✅; 0.4.8 machinery trains; 0.4.9 skids; 0.4.10 refrigeration and cooling; 0.4.11 actuated valves, PSVs, DBB (`docs/PLAN-0.3-ON.md`) | 🔜 |
+| 0.4.8 | Machinery trains: new item, driver + gearbox + driven machine on one base frame, shafts lined up; six types | ✅ |
+| 0.4.x Routing, and the equipment library | 0.4.0–0.4.5 routing ✅; 0.4.6 pump types ✅; 0.4.7 compressors, drivers, gearboxes, PD pumps ✅; 0.4.8 machinery trains ✅; 0.4.9 skids; 0.4.10 refrigeration and cooling; 0.4.11 actuated valves, PSVs, DBB (`docs/PLAN-0.3-ON.md`) | 🔜 |
 | 0.5.x Catalogue gaps | Valve/cap/gasket/bolt weights; spectacle blinds; control and relief valves; instruments; small bore | ⬜ |
 | 0.6.x Drawings | Plot plan; GA with dimensions; title blocks; nozzle orientations; take-off report and DXF | ⬜ |
 | 0.7.x Exchange | STEP import; IFC export; equipment detail | ⬜ |
@@ -322,6 +324,7 @@ Bump both Cargo.toml versions, add the CHANGELOG section, keep `docs/site.json` 
 
 - 0.4.6: pump types by API 610 (variants framework, Vertical pump kind), type on the card, help card; the user's private legends kept out of the repo. New container needed `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev`, `npm ci`, `npx vite build ui` and cargo-deny before the checks.
 - 0.4.7: compressor and recip types, new Driver, Gearbox and PD pump kinds (21 kinds), Parts group Drivers and gearboxes, help card machinery; screenshots of every type checked.
+- 0.4.8: machinery trains (six types), help card trains, SetVariant drops unused stale nozzles; screenshots of every type checked.
 
 ## 5. Known limits
 
