@@ -28,6 +28,9 @@ pub fn fields(k: EquipKind) -> Vec<(&'static str, &'static str)> {
         EquipKind::PlateHx => vec![("l", "Frame length"), ("w", "Frame width"), ("h", "Frame height")],
         EquipKind::AirCooler => vec![("l", "Tube length"), ("w", "Bay width"), ("h", "Bundle above base"), ("d", "Fan diameter")],
         EquipKind::Package => vec![("l", "Skid length"), ("w", "Skid width"), ("h", "Height")],
+        EquipKind::Driver => vec![("d", "Body diameter (a gas turbine: exhaust stack)"), ("l", "Length"), ("h", "Shaft centreline above base"), ("w", "Base width")],
+        EquipKind::Gearbox => vec![("l", "Length"), ("w", "Width"), ("h", "Input shaft centreline above base"), ("d", "Output shaft offset above input")],
+        EquipKind::PdPump => vec![("l", "Baseplate length"), ("w", "Baseplate width"), ("h", "Shaft centreline above base"), ("d", "Pump end size"), ("d2", "Motor diameter"), ("l2", "Motor length")],
         EquipKind::VerticalPump => vec![("d", "Bowl diameter"), ("h", "Discharge centreline above base"), ("elev", "Setting depth below base"), ("w", "Discharge head width"), ("d2", "Motor diameter"), ("l2", "Motor length")],
     }
 }
@@ -46,6 +49,20 @@ pub fn variants(k: EquipKind) -> Vec<(&'static str, &'static str)> {
             ("OH3", "OH3 · vertical in-line, bearing frame"), ("OH4", "OH4 · vertical in-line, rigidly coupled"),
             ("OH5", "OH5 · vertical in-line, close coupled"), ("OH6", "OH6 · high speed, integral gear"),
         ],
+        EquipKind::Compressor => vec![
+            ("split", "Centrifugal, horizontally split (API 617)"), ("barrel", "Centrifugal, barrel (radially split)"),
+            ("geared", "Integrally geared, four stages"), ("screw", "Screw (API 619)"),
+        ],
+        EquipKind::RecipCompressor => vec![("2", "Two throws, balanced opposed (API 618)"), ("4", "Four throws, with pulsation bottles"), ("6", "Six throws, with pulsation bottles")],
+        EquipKind::Driver => vec![
+            ("motor", "Electric motor, small (totally enclosed, fan cooled)"), ("motor_large", "Electric motor, large (air-water cooler on top)"),
+            ("steam_turbine", "Steam turbine"), ("gas_turbine", "Gas turbine package"),
+        ],
+        EquipKind::Gearbox => vec![("parallel", "Parallel shaft (API 613)"), ("epicyclic", "Epicyclic (coaxial shafts)")],
+        EquipKind::PdPump => vec![
+            ("plunger", "Plunger, reciprocating (API 674)"), ("screw", "Screw, twin rotor (API 676)"),
+            ("gear", "Gear (API 676)"), ("metering", "Metering, diaphragm (API 675)"),
+        ],
         EquipKind::VerticalPump => vec![
             ("VS1", "VS1 · wet pit, diffuser bowls"), ("VS2", "VS2 · wet pit, volute"), ("VS3", "VS3 · wet pit, axial flow"),
             ("VS4", "VS4 · sump pump, line shaft"), ("VS5", "VS5 · sump pump, cantilever"),
@@ -63,9 +80,12 @@ pub fn variant(e: &Equipment) -> &str {
 
 /// A new item of a kind and variant: typical sizes, nozzles and datasheet lines.
 pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
-    let mut e = new(kind, tag);
+    let mut e = new_plain(kind, tag);
     if variants(kind).iter().any(|v| v.0 == variant) { e.variant = variant.into(); }
+    // An unknown or empty variant is the kind's first.
+    let variant = if variants(kind).iter().any(|v| v.0 == variant) { variant } else { variants(kind).first().map(|v| v.0).unwrap_or("") };
     let n = |tag: &str, nps: &str, pos: P3, dir: P3, service: &str| Nozzle { tag: tag.into(), nps: nps.into(), rating: 300, facing: "RF".into(), pos, dir, proj: 0.2, service: service.into() };
+    let data = |v: &[(&str, &str)]| -> Vec<(String, String)> { v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() };
     match (kind, variant) {
         (EquipKind::Pump, "BB1" | "BB2" | "BB3" | "BB4" | "BB5") => {
             let multi = matches!(variant, "BB3" | "BB4" | "BB5");
@@ -83,6 +103,90 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
         }
         (EquipKind::Pump, v) => { e.data.insert(0, ("API 610 type".into(), if v.is_empty() { "OH2" } else { v }.into())); }
         (EquipKind::InlinePump, v) => { e.data.insert(0, ("API 610 type".into(), if v.is_empty() { "OH3" } else { v }.into())); }
+        (EquipKind::Compressor, "barrel") => {
+            let d = &e.dims;
+            let xc = -d.l / 2.0 + d.d * 0.9;
+            let top = d.h + d.d / 2.0 * 1.08 + 0.2;
+            e.nozzles = vec![n("S", "12", [xc - d.d * 0.25, 0.0, top], [0.0, 0.0, 1.0], "Suction"), n("D", "10", [xc + d.d * 0.25, 0.0, top], [0.0, 0.0, 1.0], "Discharge")];
+            e.data = data(&[("Type", "Barrel, radially split"), ("Flow", "40 000 m³/h at suction"), ("Discharge pressure", "150 bar"), ("Driver", "8 MW motor")]);
+        }
+        (EquipKind::Compressor, "geared") => {
+            let d = &e.dims;
+            let xc = -d.l / 2.0 + d.d * 0.9;
+            let (vx, vy, vz, vr) = (d.d * 0.45 + 0.15, d.d * 0.3, d.h + d.d * 0.55, d.d * 0.3);
+            e.nozzles = vec![n("S", "12", [xc - vx, -vy, vz + vr + 0.25], [0.0, 0.0, 1.0], "Suction (stage 1)"), n("D", "6", [xc + vx, vy, vz + vr + 0.25], [0.0, 0.0, 1.0], "Discharge (stage 4)")];
+            e.data = data(&[("Type", "Integrally geared, four stages"), ("Flow", "20 000 Nm³/h"), ("Pressure ratio", "9"), ("Driver", "3 MW motor")]);
+        }
+        (EquipKind::Compressor, "screw") => {
+            let d = &e.dims;
+            let xc = -d.l / 2.0 + d.d * 0.9;
+            let r = d.d / 2.0;
+            e.nozzles = vec![n("S", "10", [xc - d.d * 0.3, 0.0, d.h + r * 0.6 + r * 0.45 + 0.2], [0.0, 0.0, 1.0], "Suction"), n("D", "8", [xc + d.d * 0.3, -(r * 1.05 + 0.25), d.h - r * 0.2], [0.0, -1.0, 0.0], "Discharge")];
+            e.data = data(&[("Type", "Screw, oil free"), ("Flow", "6 000 Nm³/h"), ("Discharge pressure", "10 bar"), ("Driver", "800 kW motor")]);
+        }
+        (EquipKind::RecipCompressor, "4" | "6") => {
+            let throws = if variant == "4" { 2 } else { 3 };
+            let xmax = (throws as f64 - 1.0) / 2.0 * 0.95;
+            e.dims.l = (xmax + 0.5) * 4.0;
+            let d = &e.dims;
+            let zc = d.h * 0.75;
+            let (yb, rb) = (d.w / 2.0 + 0.7, d.d * 0.4);
+            let zs = zc + d.d / 2.0 + 0.45;
+            let zd = zc - d.d / 2.0 - 0.4;
+            e.nozzles = vec![n("S", "8", [0.0, yb, zs + rb + 0.25], [0.0, 0.0, 1.0], "Suction"), n("D", "6", [0.0, -(yb + rb + 0.25), zd], [0.0, -1.0, 0.0], "Discharge")];
+            e.data = data(&[("Throws", variant), ("Flow", "4 000 Nm³/h"), ("Stages", "2"), ("Driver", "1.2 MW motor")]);
+        }
+        (EquipKind::Driver, v) => {
+            let (d, noz, dat): (Dims, Vec<Nozzle>, Vec<(String, String)>) = match v {
+                "motor_large" => {
+                    let d = Dims { d: 1.4, l: 2.6, h: 1.2, w: 1.8, ..Dims::default() };
+                    let (yc, zc) = (d.d * 0.45 + 0.2, d.h + d.d / 2.0 + d.d * 0.3);
+                    (d.clone(), vec![n("CWS", "3", [-d.l * 0.2, yc, zc], [0.0, 1.0, 0.0], "Cooling water in"), n("CWR", "3", [d.l * 0.2, yc, zc], [0.0, 1.0, 0.0], "Cooling water out")],
+                     data(&[("Type", "Electric motor, air-water cooled"), ("Power", "8 MW"), ("Voltage", "11 kV"), ("Speed", "1490 rpm")]))
+                }
+                "steam_turbine" => {
+                    let d = Dims { d: 1.2, l: 3.0, h: 1.2, w: 1.6, ..Dims::default() };
+                    (d.clone(), vec![n("SI", "6", [-d.l / 2.0 + 0.8, -0.1, d.h + d.d * 0.35 + 0.5 + 0.2], [0.0, 0.0, 1.0], "Steam in"), n("SE", "16", [d.l / 2.0 - 0.6, 0.0, d.h + d.d / 2.0 + 0.2], [0.0, 0.0, 1.0], "Exhaust")],
+                     data(&[("Type", "Steam turbine, back pressure"), ("Power", "2.5 MW"), ("Inlet steam", "40 bar, 400 °C"), ("Exhaust", "4 bar")]))
+                }
+                "gas_turbine" => {
+                    let d = Dims { d: 1.8, l: 12.0, h: 2.0, w: 3.2, ..Dims::default() };
+                    (d.clone(), vec![n("FG", "3", [0.0, -(d.w * 0.45 + 0.2), 1.0], [0.0, -1.0, 0.0], "Fuel gas")],
+                     data(&[("Type", "Gas turbine package"), ("Power", "25 MW (ISO)"), ("Fuel", "Natural gas")]))
+                }
+                _ => {
+                    let d = Dims { d: 0.5, l: 0.9, h: 0.5, w: 0.6, ..Dims::default() };
+                    (d, vec![], data(&[("Type", "Electric motor, TEFC"), ("Power", "75 kW"), ("Voltage", "400 V"), ("Speed", "2970 rpm")]))
+                }
+            };
+            e.dims = d;
+            e.nozzles = noz;
+            e.data = dat;
+        }
+        (EquipKind::Gearbox, v) => {
+            let d = Dims { l: 1.2, w: 1.0, h: 1.0, d: if v == "epicyclic" { 0.0 } else { 0.45 }, ..Dims::default() };
+            let side = if v == "epicyclic" { d.w * 0.45 } else { d.w / 2.0 };
+            e.nozzles = vec![n("LO", "1", [0.0, side + 0.2, d.h + d.d * 0.5 + 0.1], [0.0, 1.0, 0.0], "Lube oil in"), n("LD", "2", [d.l * 0.25, -(side + 0.2), 0.45], [0.0, -1.0, 0.0], "Lube oil drain")];
+            e.data = data(&[("Type", if v == "epicyclic" { "Epicyclic" } else { "Parallel shaft" }), ("Ratio", "3.2"), ("Rated power", "2 MW")]);
+            e.dims = d;
+        }
+        (EquipKind::PdPump, v) => {
+            let d = match v {
+                "screw" => Dims { l: 2.4, w: 0.8, h: 0.6, d: 0.4, d2: 0.45, l2: 0.8, elev: 0.0 },
+                "gear" => Dims { l: 1.2, w: 0.5, h: 0.45, d: 0.25, d2: 0.3, l2: 0.5, elev: 0.0 },
+                "metering" => Dims { l: 1.0, w: 0.6, h: 0.6, d: 0.25, d2: 0.25, l2: 0.4, elev: 0.0 },
+                _ => Dims { l: 2.6, w: 1.0, h: 0.6, d: 0.35, d2: 0.45, l2: 0.8, elev: 0.0 },
+            };
+            let x0 = pd_pump_end(&d, v);
+            let (s, dn) = match v { "screw" => ("6", "4"), "gear" => ("2", "1-1/2"), "metering" => ("1/2", "1/2"), _ => ("3", "2") };
+            e.nozzles = match v {
+                "metering" => { let yh = d.w * 0.4 + 0.1; vec![n("S", s, [x0 - d.d / 2.0 - 0.25, -yh, d.h], [-1.0, 0.0, 0.0], "Suction"), n("D", dn, [x0, -yh, d.h + d.d / 2.0 + 0.25], [0.0, 0.0, 1.0], "Discharge")] }
+                "gear" => vec![n("S", s, [x0, -(d.d * 0.6 + 0.2), d.h], [0.0, -1.0, 0.0], "Suction"), n("D", dn, [x0, d.d * 0.6 + 0.2, d.h], [0.0, 1.0, 0.0], "Discharge")],
+                _ => vec![n("S", s, [x0, -(d.d * 0.6 + 0.25), d.h - d.d * 0.2], [0.0, -1.0, 0.0], "Suction"), n("D", dn, [x0, 0.0, d.h + d.d * 0.6 + 0.25], [0.0, 0.0, 1.0], "Discharge")],
+            };
+            e.data = data(&[("Type", variants(EquipKind::PdPump).iter().find(|x| x.0 == v).map(|x| x.1).unwrap_or("")), ("Flow", match v { "metering" => "50 l/h", "gear" => "5 m³/h", "screw" => "60 m³/h", _ => "12 m³/h" }), ("Discharge pressure", match v { "plunger" => "250 bar", "metering" => "40 bar", _ => "16 bar" })]);
+            e.dims = d;
+        }
         (EquipKind::VerticalPump, v) => {
             let can = matches!(v, "VS6" | "VS7");
             let d = Dims { d: 0.5, h: 1.0, elev: if can { 4.0 } else { 6.0 }, w: 0.9, d2: 0.7, l2: 1.3, l: 0.0 };
@@ -97,6 +201,11 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
     e
 }
 
+/// Where a positive-displacement pump's pump end sits along its baseplate.
+fn pd_pump_end(d: &Dims, v: &str) -> f64 {
+    match v { "metering" => -d.l / 2.0 + 0.3, "gear" => -d.l / 2.0 + 0.25, "screw" => -d.l / 2.0 + 0.5, _ => -d.l / 2.0 + 0.3 }
+}
+
 /// A between-bearings pump's casing: its centre along the baseplate and its length.
 fn bb_casing(d: &Dims, variant: &str) -> (f64, f64) {
     let lc = if matches!(variant, "BB3" | "BB4" | "BB5") { 2.6 * d.d } else { 1.4 * d.d };
@@ -105,17 +214,7 @@ fn bb_casing(d: &Dims, variant: &str) -> (f64, f64) {
 
 /// A new item of a kind: typical sizes, nozzles and datasheet lines.
 pub fn new(kind: EquipKind, tag: &str) -> Equipment {
-    if kind == EquipKind::VerticalPump { let mut e = new_plain(kind, tag); let v = new_variant_vertical(&mut e); return v; }
-    new_plain(kind, tag)
-}
-
-fn new_variant_vertical(e: &mut Equipment) -> Equipment {
-    let n = |tag: &str, nps: &str, pos: P3, dir: P3, service: &str| Nozzle { tag: tag.into(), nps: nps.into(), rating: 300, facing: "RF".into(), pos, dir, proj: 0.2, service: service.into() };
-    let d = Dims { d: 0.5, h: 1.0, elev: 6.0, w: 0.9, d2: 0.7, l2: 1.3, l: 0.0 };
-    e.nozzles = vec![n("D", "8", [d.w * 0.4 + 0.25, 0.0, d.h], [1.0, 0.0, 0.0], "Discharge")];
-    e.data = vec![("API 610 type".into(), "VS1".into()), ("Flow".into(), "400 m³/h".into()), ("Differential head".into(), "60 m".into()), ("Motor".into(), "110 kW".into())];
-    e.dims = d;
-    e.clone()
+    new_variant(kind, "", tag)
 }
 
 /// A new item of a kind with its typical sizes, before any variant.
@@ -219,7 +318,7 @@ fn new_plain(kind: EquipKind, tag: &str) -> Equipment {
             (d.clone(), vec![n("N1", "8", [-xh, 0.0, d.h + 0.45 + 0.2], [0.0, 0.0, 1.0], "Inlet"), n("N2", "6", [xh, 0.0, d.h - 0.15 - 0.2], [0.0, 0.0, -1.0], "Outlet")],
              vec![("Duty", "3 MW"), ("Fans", "2, 22 kW each"), ("Design", "20 bar, 180 °C")])
         }
-        EquipKind::VerticalPump => {
+        EquipKind::VerticalPump | EquipKind::Driver | EquipKind::Gearbox | EquipKind::PdPump => {
             // Filled in by `new_variant` (its first variant).
             (Dims::default(), vec![], vec![])
         }
@@ -511,30 +610,82 @@ fn body(e: &Equipment) -> Vec<Shape> {
             v.push(bx([d.d2 * 0.58, 0.0, m0 + d.l2 * 0.35], [0.06, 0.07, 0.06]));
         }
         EquipKind::Compressor => {
-            // Horizontally split casing with bearing housings, coupling guard and driver.
+            // The casing (as the type has it), bearing housings, coupling guard and driver.
             let bt = 0.3;
             v.push(bx([0.0, 0.0, 0.15], [d.l / 2.0, d.w / 2.0, 0.15]));
             let xc = -d.l / 2.0 + d.d * 0.9;
             let xm = d.l / 2.0 - d.l2 - 0.1;
-            v.push(tx(xc - d.d * 0.6, xc + d.d * 0.6, d.h, r));
-            v.push(bx([xc, 0.0, d.h], [d.d * 0.62, r * 1.1, 0.03]));
-            v.push(bx([xc, 0.0, (d.h + bt) / 2.0], [d.d * 0.5, d.d * 0.4, ((d.h - bt) / 2.0).max(0.02)]));
-            v.push(tx(xc - d.d * 0.6 - 0.25, xc - d.d * 0.6, d.h, r * 0.35));
-            v.push(tx(xc + d.d * 0.6, xc + d.d * 0.6 + 0.25, d.h, r * 0.35));
-            guard(&mut v, xc + d.d * 0.6 + 0.25, xm, d.h, d.d * 0.15);
+            let mut out = xc + d.d * 0.6;
+            match variant(e) {
+                "barrel" => {
+                    v.push(tx(xc - d.d * 0.6, xc + d.d * 0.6, d.h, r * 1.08));
+                    for xa in [xc - d.d * 0.6 - 0.12, xc + d.d * 0.6] { v.push(tx(xa, xa + 0.12, d.h, r * 1.25)); }
+                    v.push(bx([xc, 0.0, (d.h + bt) / 2.0], [d.d * 0.5, d.d * 0.4, ((d.h - bt) / 2.0).max(0.02)]));
+                    v.push(tx(xc - d.d * 0.6 - 0.37, xc - d.d * 0.6 - 0.12, d.h, r * 0.35));
+                    out += 0.12;
+                }
+                "geared" => {
+                    // The bull gear casing, and a stage's volute at each end of its two pinions.
+                    v.push(bx([xc, 0.0, d.h], [d.d * 0.45, d.d * 0.5, d.d * 0.45]));
+                    v.push(bx([xc, 0.0, (d.h - d.d * 0.45 + bt) / 2.0], [d.d * 0.4, d.d * 0.45, ((d.h - d.d * 0.45 - bt) / 2.0).max(0.02)]));
+                    let (vx, vy, vz, vr) = (d.d * 0.45 + 0.15, d.d * 0.3, d.h + d.d * 0.55, d.d * 0.3);
+                    for sx in [-1.0, 1.0] {
+                        for sy in [-1.0, 1.0] {
+                            let c = [xc + sx * vx, sy * vy, vz];
+                            v.push(Shape::tube([c[0] - 0.15, c[1], c[2]], [c[0] + 0.15, c[1], c[2]], vr));
+                            v.push(Shape::Frustum { a: [c[0] + sx * 0.15, c[1], c[2]], b: [c[0] + sx * 0.35, c[1], c[2]], r1: vr * 0.6, r2: vr * 0.35 });
+                        }
+                    }
+                    out = xc + d.d * 0.45;
+                }
+                "screw" => {
+                    // Two rotor bores side by side, between the end housings.
+                    for sy in [-1.0, 1.0] { v.push(Shape::tube([xc - d.d * 0.6, sy * r * 0.45, d.h], [xc + d.d * 0.6, sy * r * 0.45, d.h], r * 0.6)); }
+                    for xa in [xc - d.d * 0.6, xc + d.d * 0.6] { v.push(bx([xa, 0.0, d.h], [0.1, r * 1.0, r * 0.62])); }
+                    v.push(bx([xc, 0.0, (d.h - r * 0.6 + bt) / 2.0], [d.d * 0.45, d.d * 0.35, ((d.h - r * 0.6 - bt) / 2.0).max(0.02)]));
+                    out += 0.1;
+                }
+                _ => {
+                    v.push(tx(xc - d.d * 0.6, xc + d.d * 0.6, d.h, r));
+                    v.push(bx([xc, 0.0, d.h], [d.d * 0.62, r * 1.1, 0.03]));
+                    v.push(bx([xc, 0.0, (d.h + bt) / 2.0], [d.d * 0.5, d.d * 0.4, ((d.h - bt) / 2.0).max(0.02)]));
+                    v.push(tx(xc - d.d * 0.6 - 0.25, xc - d.d * 0.6, d.h, r * 0.35));
+                }
+            }
+            v.push(tx(out, out + 0.25, d.h, r * 0.35));
+            guard(&mut v, out + 0.25, xm, d.h, d.d * 0.15);
             motor(&mut v, xm, d.l2, d.h, d.d2 / 2.0, bt);
         }
         EquipKind::RecipCompressor => {
             let zc = d.h * 0.75;
-            v.push(bx([0.0, 0.0, d.h / 2.0], [d.l * 0.25, d.w / 2.0, d.h / 2.0]));
-            v.push(bx([0.0, 0.0, d.h + 0.03], [d.l * 0.2, d.w * 0.4, 0.03]));
-            for sy in [-1.0, 1.0] {
-                // Distance piece, the cylinder with its flanged heads, and a valve cap on top.
-                let y = |t: f64| [0.0, sy * (d.w / 2.0 + t), zc];
-                v.push(Shape::tube(y(0.0), y(0.4), d.d * 0.3));
-                v.push(Shape::tube(y(0.4), y(0.45), d.d / 2.0 * 1.12));
-                v.push(Shape::tube(y(0.45), y(0.95), d.d / 2.0));
-                v.push(Shape::tube(y(0.95), y(1.0), d.d / 2.0 * 1.12));
+            // Throws each side: one (the two-throw type), two or three.
+            let throws = match variant(e) { "4" => 2, "6" => 3, _ => 1 };
+            let xs: Vec<f64> = (0..throws).map(|k| (k as f64 - (throws as f64 - 1.0) / 2.0) * 0.95).collect();
+            let fh = (d.l * 0.25).max(xs.last().copied().unwrap_or(0.0) + 0.45);
+            v.push(bx([0.0, 0.0, d.h / 2.0], [fh, d.w / 2.0, d.h / 2.0]));
+            v.push(bx([0.0, 0.0, d.h + 0.03], [fh * 0.8, d.w * 0.4, 0.03]));
+            for &x0 in &xs {
+                for sy in [-1.0, 1.0] {
+                    // Distance piece, the cylinder with its flanged heads.
+                    let y = |t: f64| [x0, sy * (d.w / 2.0 + t), zc];
+                    v.push(Shape::tube(y(0.0), y(0.4), d.d * 0.3));
+                    v.push(Shape::tube(y(0.4), y(0.45), d.d / 2.0 * 1.12));
+                    v.push(Shape::tube(y(0.45), y(0.95), d.d / 2.0));
+                    v.push(Shape::tube(y(0.95), y(1.0), d.d / 2.0 * 1.12));
+                }
+            }
+            if throws > 1 {
+                // Suction pulsation bottles above the cylinders, discharge bottles below, each side.
+                let (yb, rb) = (d.w / 2.0 + 0.7, d.d * 0.4);
+                let (zs, zd) = (zc + d.d / 2.0 + 0.45, zc - d.d / 2.0 - 0.4);
+                let xe = xs.last().copied().unwrap_or(0.0) + 0.45;
+                for sy in [-1.0, 1.0] {
+                    for zb in [zs, zd] {
+                        v.push(Shape::tube([-xe, sy * yb, zb], [xe, sy * yb, zb], rb));
+                        for sx in [-1.0, 1.0] { v.push(Shape::Head { base: [sx * xe, sy * yb, zb], dir: [sx, 0.0, 0.0], r: rb, depth: rb * 0.5 }); }
+                        for &x0 in &xs { v.push(Shape::tube([x0, sy * yb, zc + (zb - zc).signum() * d.d * 0.45], [x0, sy * yb, zb - (zb - zc).signum() * rb * 0.9], d.d * 0.14)); }
+                    }
+                }
             }
             // The flywheel, then the motor.
             let zm = d.h * 0.45;
@@ -580,6 +731,116 @@ fn body(e: &Equipment) -> Vec<Shape> {
                 v.push(Shape::tube([x0, 0.0, d.h - 1.05], [x0, 0.0, d.h - 0.9], d.d / 2.0 * 0.85));
                 v.push(Shape::tube([x0, 0.0, d.h - 1.15], [x0, 0.0, d.h - 1.05], 0.15));
                 v.push(Shape::tube([x0, 0.0, d.h - 1.75], [x0, 0.0, d.h - 1.2], 0.18));
+            }
+        }
+        EquipKind::Driver => match variant(e) {
+            "motor_large" => {
+                // A large motor: stator, end shields, pedestal bearings, the air-water cooler on
+                // top and the terminal box, on a base frame.
+                v.push(bx([0.0, 0.0, 0.1], [d.l / 2.0 + 0.2, d.w / 2.0, 0.1]));
+                v.push(tx(-d.l / 2.0 + 0.3, d.l / 2.0 - 0.3, d.h, r));
+                for sx in [-1.0, 1.0] {
+                    v.push(Shape::Frustum { a: [sx * (d.l / 2.0 - 0.3), 0.0, d.h], b: [sx * (d.l / 2.0 - 0.1), 0.0, d.h], r1: r, r2: r * 0.4 });
+                    v.push(bx([sx * (d.l / 2.0 - 0.05), 0.0, (d.h + 0.2) / 2.0], [0.1, r * 0.4, ((d.h - 0.2) / 2.0).max(0.02)]));
+                }
+                v.push(bx([0.0, 0.0, (d.h + 0.2) / 2.0], [d.l * 0.35, r * 0.85, ((d.h - 0.2) / 2.0).max(0.02)]));
+                v.push(bx([0.0, 0.0, d.h + r + d.d * 0.3], [d.l * 0.35, d.d * 0.45, d.d * 0.3]));
+                v.push(bx([d.l * 0.15, -(r + 0.15), d.h], [0.3, 0.15, 0.3]));
+                v.push(tx(-d.l / 2.0 - 0.25, -d.l / 2.0 - 0.1, d.h, r * 0.12));
+            }
+            "steam_turbine" => {
+                // Casing from the HP end to the exhaust end with its joint flange, the steam chest and
+                // trip valve on top, the governor end and the exhaust end bearings, on a base frame.
+                v.push(bx([0.0, 0.0, 0.1], [d.l / 2.0, d.w / 2.0, 0.1]));
+                let (x0, x1) = (-d.l / 2.0 + 0.4, d.l / 2.0 - 0.3);
+                v.push(Shape::Frustum { a: [x0, 0.0, d.h], b: [x1, 0.0, d.h], r1: d.d * 0.35, r2: r });
+                v.push(bx([(x0 + x1) / 2.0, 0.0, d.h], [(x1 - x0) / 2.0, r * 1.08, 0.035]));
+                v.push(bx([x0 + 0.4, 0.0, d.h + d.d * 0.35 + 0.25], [0.3, 0.25, 0.25]));
+                // The trip valve beside the inlet.
+                v.push(Shape::tube([x0 + 0.15, 0.15, d.h + d.d * 0.35 + 0.5], [x0 + 0.15, 0.15, d.h + d.d * 0.35 + 0.75], 0.08));
+                v.push(bx([-d.l / 2.0 + 0.2, 0.0, (d.h + 0.2) / 2.0 + 0.15], [0.2, r * 0.6, ((d.h - 0.2) / 2.0 + 0.15).max(0.02)]));
+                v.push(bx([x1 + 0.1, 0.0, (d.h + 0.2) / 2.0], [0.12, r * 0.5, ((d.h - 0.2) / 2.0).max(0.02)]));
+                v.push(bx([0.0, 0.0, (d.h - r + 0.2) / 2.0], [d.l * 0.3, r * 0.7, ((d.h - r - 0.2) / 2.0).max(0.02)]));
+            }
+            "gas_turbine" => {
+                // A package: skid, enclosure, the air inlet filter house above one end, the exhaust
+                // stack at the other.
+                let top = 2.0 * d.h + 0.5;
+                v.push(bx([0.0, 0.0, 0.15], [d.l / 2.0, d.w / 2.0, 0.15]));
+                v.push(bx([0.0, 0.0, 0.3 + (top - 0.3) / 2.0], [d.l * 0.42, d.w * 0.45, (top - 0.3) / 2.0]));
+                v.push(bx([-d.l * 0.3, 0.0, top + 1.4], [1.3, d.w * 0.6, 1.2]));
+                v.push(bx([-d.l * 0.3, 0.0, top + 0.1], [0.6, d.w * 0.3, 0.1]));
+                v.push(tz(top, top + 6.0, r));
+                v.push(tz(top + 5.8, top + 6.0, r * 1.1));
+            }
+            _ => {
+                // A small motor on its base: end bell, finned frame, terminal box, fan cowl, feet.
+                v.push(bx([0.0, 0.0, 0.06], [d.l / 2.0 + 0.1, d.w / 2.0, 0.06]));
+                motor(&mut v, -d.l / 2.0, d.l, d.h, r, 0.12);
+                v.push(tx(-d.l / 2.0 - 0.15, -d.l / 2.0, d.h, r * 0.15));
+            }
+        },
+        EquipKind::Gearbox => {
+            if variant(e) == "epicyclic" {
+                // Coaxial shafts through a round casing with flanges at both ends, on feet.
+                let rr = d.w * 0.45;
+                v.push(tx(-d.l / 2.0 + 0.08, d.l / 2.0 - 0.08, d.h, rr));
+                for sx in [-1.0, 1.0] { v.push(tx(sx * (d.l / 2.0) - (sx + 1.0) * 0.04, sx * (d.l / 2.0) - (sx - 1.0) * 0.04, d.h, rr * 1.1)); }
+                for sx in [-1.0, 1.0] { v.push(bx([sx * d.l * 0.3, 0.0, (d.h - rr * 0.8) / 2.0], [0.1, rr * 0.9, ((d.h - rr * 0.8) / 2.0).max(0.02)])); }
+                for sx in [-1.0, 1.0] { v.push(tx(sx * d.l / 2.0, sx * (d.l / 2.0 + 0.2), d.h, rr * 0.18)); }
+            } else {
+                // A split casing round the two shafts, the input low and the output above it.
+                let top = d.h + d.d + 0.22;
+                v.push(bx([0.0, 0.0, 0.08], [d.l / 2.0 + 0.1, d.w / 2.0 + 0.05, 0.08]));
+                v.push(bx([0.0, 0.0, 0.16 + (top - 0.16) / 2.0], [d.l / 2.0, d.w / 2.0, (top - 0.16) / 2.0]));
+                v.push(bx([0.0, 0.0, d.h + d.d / 2.0], [d.l / 2.0 + 0.03, d.w / 2.0 + 0.03, 0.03]));
+                v.push(bx([0.0, 0.0, top + 0.02], [d.l * 0.25, d.w * 0.3, 0.02]));
+                v.push(tx(-d.l / 2.0 - 0.2, -d.l / 2.0, d.h, 0.06));
+                v.push(tx(d.l / 2.0, d.l / 2.0 + 0.2, d.h + d.d, 0.05));
+            }
+        }
+        EquipKind::PdPump => {
+            let vr = variant(e);
+            let x0 = pd_pump_end(d, vr);
+            v.push(bx([0.0, 0.0, 0.05], [d.l / 2.0, d.w / 2.0, 0.05]));
+            let bt = 0.1;
+            match vr {
+                "metering" => {
+                    // The worm gear housing with a diaphragm head each side, and the motor.
+                    v.push(bx([x0, 0.0, (d.h + bt) / 2.0 + 0.05], [0.18, d.w * 0.35, ((d.h - bt) / 2.0 + 0.15).max(0.02)]));
+                    let yh = d.w * 0.4 + 0.1;
+                    for sy in [-1.0, 1.0] {
+                        v.push(Shape::tube([x0, sy * d.w * 0.35, d.h], [x0, sy * yh, d.h], d.d * 0.25));
+                        v.push(Shape::tube([x0, sy * yh, d.h], [x0, sy * (yh + 0.1), d.h], d.d / 2.0));
+                    }
+                    motor(&mut v, x0 + 0.2, d.l2, d.h, d.d2 / 2.0, bt);
+                }
+                "gear" => {
+                    // A gear pump close to its motor.
+                    v.push(tx(x0 - d.d * 0.4, x0 + d.d * 0.4, d.h, d.d * 0.6));
+                    v.push(bx([x0, 0.0, (d.h + bt) / 2.0], [d.d * 0.3, d.d * 0.5, ((d.h - bt) / 2.0).max(0.02)]));
+                    v.push(tx(x0 + d.d * 0.4, x0 + d.d * 0.4 + 0.12, d.h, d.d * 0.3));
+                    motor(&mut v, x0 + d.d * 0.4 + 0.12, d.l2, d.h, d.d2 / 2.0, bt);
+                }
+                "screw" => {
+                    // A twin-screw casing, its bearing end, the coupling guard and the motor.
+                    v.push(tx(x0 - 0.45, x0 + 0.45, d.h, d.d * 0.6));
+                    for xa in [x0 - 0.45, x0 + 0.4] { v.push(tx(xa, xa + 0.05, d.h, d.d * 0.7)); }
+                    v.push(bx([x0, 0.0, (d.h - d.d * 0.6 + bt) / 2.0], [0.3, d.d * 0.5, ((d.h - d.d * 0.6 - bt) / 2.0).max(0.02)]));
+                    let xm = d.l / 2.0 - d.l2 - 0.05;
+                    guard(&mut v, x0 + 0.45, xm, d.h, 0.1);
+                    motor(&mut v, xm, d.l2, d.h, d.d2 / 2.0, bt);
+                }
+                _ => {
+                    // The fluid end with its valve covers, the stays and plungers, the crankcase,
+                    // the gear reducer and the motor.
+                    v.push(bx([x0, 0.0, d.h], [0.2, d.w * 0.4, d.d * 0.5]));
+                    for k in 0..3 { let y = (k as f64 - 1.0) * d.w * 0.25; v.push(Shape::tube([x0, y, d.h + d.d * 0.5], [x0, y, d.h + d.d * 0.5 + 0.06], 0.06)); v.push(Shape::tube([x0 + 0.2, y, d.h], [x0 + 0.6, y, d.h], 0.035)); }
+                    let xc = x0 + 0.95;
+                    v.push(bx([xc, 0.0, (d.h + 0.15 + bt) / 2.0], [0.35, d.w * 0.42, ((d.h + 0.15 - bt) / 2.0).max(0.02)]));
+                    v.push(bx([xc + 0.6, 0.0, (d.h + bt) / 2.0], [0.2, d.w * 0.3, ((d.h - bt) / 2.0).max(0.02)]));
+                    motor(&mut v, xc + 0.85, d.l2, d.h, d.d2 / 2.0, bt);
+                }
             }
         }
         EquipKind::VerticalPump => {
@@ -788,7 +1049,8 @@ mod tests {
             e.pos = [10.0, 5.0, 0.0];
             e.rot = 90.0;
             let (body, noz) = shapes(&e, &cat);
-            assert!(!body.is_empty() && !noz.is_empty(), "{k:?}");
+            // (A small motor has no process connections.)
+            assert!(!body.is_empty() && (!noz.is_empty() || k == EquipKind::Driver), "{k:?} {var}");
             assert!(!fields(k).is_empty());
             let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
             for s in &body { let (a, b) = s.aabb(); for i in 0..3 { lo[i] = lo[i].min(a[i]); hi[i] = hi[i].max(b[i]); } }

@@ -590,7 +590,7 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   for (const k of eqKinds) { await p.dblclick(`.partsp details.catgrp .cattile[data-kind="${k}"]`); await settle(250); }
   check("a click on a part never moves the list (Recent keeps its height)", await p.$eval(".partsp details.catgrp", el => el.open));
   st = await state();
-  check("all eighteen equipment types place from the Parts panel", eqKinds.length === 18 && st.p.equipment.length === 18, `${eqKinds.length} ${st.p.equipment.length}`);
+  check("all twenty-one equipment types place from the Parts panel", eqKinds.length === 21 && st.p.equipment.length === 21, `${eqKinds.length} ${st.p.equipment.length}`);
   check("every type is drawn with its nozzles", (await ask("scene")).ok.parts.filter(q => q.kind === "nozzle").length >= 17 * 2 + 1);
   const ck = (await ask("check")).ok;
   check("placed apart, they do not clash", !ck.some(i => i.kind === "clash"), JSON.stringify(ck.map(i => i.text).slice(0, 3)));
@@ -606,6 +606,13 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   const pump5 = (await state()).p.equipment.find(e => e.id === pumpE.id);
   check("choosing BB5 makes it a barrel pump with top suction and discharge", pump5.variant === "BB5" && pump5.nozzles.filter(n => n.dir[2] > 0.9).length === 2 && (await p.textContent(".tree")).includes("BB5"), JSON.stringify(pump5.nozzles.map(n => n.dir)));
   if (shots) { await p.keyboard.press("Escape"); await shot("pump-bb5"); }
+  // (0.4.7) A compressor's card offers its types too.
+  const compE = st.p.equipment.find(e => e.kind === "compressor");
+  await p.click(`.tree .ti[data-id="${compE.id}"]`); await settle(300);
+  await p.click('.insp .itabs button:has-text("General")'); await settle(200);
+  await p.selectOption(".insp select.eqvariant", "geared"); await settle(700);
+  check("a compressor becomes integrally geared from its card", (await state()).p.equipment.find(e => e.id === compE.id).variant === "geared");
+  await p.keyboard.press("Escape"); await settle(150);
 
   // 8g. Steel (0.3.0): two columns, a beam between their tops, a brace; the card changes a section.
   await open(null); await settle(300);

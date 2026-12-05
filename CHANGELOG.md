@@ -1,5 +1,23 @@
 # What's new in Datum Layout
 
+## 0.4.7 — 2026-12-05
+Compressors, drivers, gearboxes and positive-displacement pumps: the second step of the equipment library.
+
+- **Centrifugal compressor types**, chosen on its card:
+  - **horizontally split** (API 617, as before);
+  - **barrel**, with its end covers;
+  - **integrally geared**, a bull gear with a stage at each end of two pinions;
+  - **screw** (API 619).
+- **Reciprocating compressor**: two, four or six throws. The larger have suction and discharge pulsation bottles, with suction on top of the suction bottle and discharge on the discharge bottle.
+- **Driver** (new): a small motor, a large motor with its air-water cooler (cooling water connections), a steam turbine (steam in and exhaust) or a gas turbine package with its filter house, exhaust stack and fuel gas connection.
+- **Gearbox** (new): parallel shaft (API 613) or epicyclic, with lube oil in and drain.
+- **Positive-displacement pump** (new): plunger (API 674), screw or gear (API 676), or diaphragm metering (API 675).
+- **Changing the type** redraws the item and moves its connections to where that type has them; sizes and lines stay, and the lines follow.
+- **Finding them:** Parts › Pumps and compressors, and a new group Parts › Drivers and gearboxes. Search by API number or type (for example "API 674" or "epicyclic").
+- **Help:** a new help card explains the types.
+
+Next: machinery trains (0.4.8).
+
 ## 0.4.6 — 2026-12-05
 Pump types (API 610). The first step of a larger equipment library.
 

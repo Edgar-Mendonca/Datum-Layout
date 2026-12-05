@@ -1054,3 +1054,18 @@ fn a_pump_changes_its_api_610_type_and_its_lines_follow() {
     }
     assert!(d.apply(Op::SetVariant { equip: pa.id, variant: "VS1".into() }, &cat).is_err());
 }
+
+#[test]
+fn compressors_drivers_gearboxes_and_pd_pumps_change_type_on_their_card() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(Project::new());
+    for (k, v, line) in [(EquipKind::Compressor, "geared", ("Type", "Integrally geared, four stages")), (EquipKind::RecipCompressor, "6", ("Throws", "6")), (EquipKind::Driver, "steam_turbine", ("Type", "Steam turbine, back pressure")), (EquipKind::Gearbox, "epicyclic", ("Type", "Epicyclic")), (EquipKind::PdPump, "metering", ("Type", "Metering, diaphragm (API 675)"))] {
+        let id = d.apply(Op::AddEquipment { kind: k, pos: [0.0, 0.0, 0.0] }, &cat).unwrap()[0];
+        d.apply(Op::SetVariant { equip: id, variant: v.into() }, &cat).unwrap();
+        let e = d.p.equip(id).unwrap();
+        assert_eq!(crate::equipment::variant(e), v);
+        assert!(e.data.iter().any(|x| x.0 == line.0 && x.1 == line.1), "{k:?}: {:?}", e.data);
+        assert!(!e.data.iter().any(|x| x.0 == "API 610 type"), "{k:?}");
+        d.apply(Op::Delete { ids: vec![id] }, &cat).unwrap();
+    }
+}

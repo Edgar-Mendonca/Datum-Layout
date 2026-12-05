@@ -159,7 +159,7 @@ const EquipInsp = (p: { e: Equipment }) => {
     <Show when={eqTab() === "general"}>
     <Row l="Tag"><input value={p.e.tag} onChange={e => set({ tag: e.currentTarget.value })} /></Row>
     <p class="muted iwhat">{EQUIP.find(x => x[0] === p.e.kind)?.[1]} · DEXPI class {DEXPI[p.e.kind]}</p>
-    <Show when={kindVariants().length}><Row l="Type" h="pumps"><select class="eqvariant" onChange={e => act({ SetVariant: { equip: p.e.id, variant: e.currentTarget.value } })}>
+    <Show when={kindVariants().length}><Row l="Type" h={["pump", "inline_pump", "vertical_pump"].includes(p.e.kind) ? "pumps" : "machinery"}><select class="eqvariant" onChange={e => act({ SetVariant: { equip: p.e.id, variant: e.currentTarget.value } })}>
       <For each={kindVariants()}>{([c, l]) => <option value={c} selected={(p.e.variant || kindVariants()[0][0]) === c}>{l}</option>}</For>
     </select></Row></Show>
     <h4>Position <Help k="move" /></h4>

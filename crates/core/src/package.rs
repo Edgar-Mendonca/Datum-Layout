@@ -41,7 +41,10 @@ pub struct PComp { pub uid: String, pub kind: String, pub tag: String }
 /// The equipment kind for a DEXPI class (and the usual other names).
 pub fn kind_of(class: &str) -> Option<EquipKind> {
     let c = class.to_lowercase();
-    Some(if c.contains("inline") && c.contains("pump") { EquipKind::InlinePump }
+    Some(if c.contains("reciprocatingpump") || c.contains("reciprocating pump") || c.contains("plunger") || c.contains("metering") || c.contains("dosing pump") || c.contains("screw pump") || c.contains("gear pump") || c.contains("rotarypump") { EquipKind::PdPump }
+    else if c.contains("motor") || c.contains("turbine") { EquipKind::Driver }
+    else if c.contains("gearbox") || c.contains("gear box") { EquipKind::Gearbox }
+    else if c.contains("inline") && c.contains("pump") { EquipKind::InlinePump }
     else if c.contains("vertical") && c.contains("pump") { EquipKind::VerticalPump }
     else if c.contains("pump") { EquipKind::Pump }
     else if c.contains("reciprocating") && c.contains("compressor") { EquipKind::RecipCompressor }

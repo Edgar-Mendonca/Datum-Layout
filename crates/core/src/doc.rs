@@ -777,8 +777,11 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
                     None => nozzles.push(f.clone()),
                 }
             }
+            // The datasheet's type line (API 610 type, Type or Throws) follows; the rest is the user's.
             let mut data = e.data.clone();
-            match data.iter_mut().find(|x| x.0 == "API 610 type") { Some(x) => x.1 = variant.clone(), None => data.insert(0, ("API 610 type".into(), variant.clone())) }
+            for (k, val) in fresh.data.iter().filter(|x| matches!(x.0.as_str(), "API 610 type" | "Type" | "Throws")) {
+                match data.iter_mut().find(|x| &x.0 == k) { Some(x) => x.1 = val.clone(), None => data.insert(0, (k.clone(), val.clone())) }
+            }
             let e2 = crate::model::Equipment { variant: variant.clone(), dims: fresh.dims, nozzles, data, ..e };
             set_and_square(p, cat, e2, created)?;
         }
