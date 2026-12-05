@@ -42,6 +42,7 @@ pub struct PComp { pub uid: String, pub kind: String, pub tag: String }
 pub fn kind_of(class: &str) -> Option<EquipKind> {
     let c = class.to_lowercase();
     Some(if c.contains("inline") && c.contains("pump") { EquipKind::InlinePump }
+    else if c.contains("vertical") && c.contains("pump") { EquipKind::VerticalPump }
     else if c.contains("pump") { EquipKind::Pump }
     else if c.contains("reciprocating") && c.contains("compressor") { EquipKind::RecipCompressor }
     else if c.contains("compressor") || c.contains("blower") { EquipKind::Compressor }

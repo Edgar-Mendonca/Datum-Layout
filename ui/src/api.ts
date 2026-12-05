@@ -11,10 +11,10 @@ export const listen = (e: string, f: (p: any) => void) => window.__TAURI__?.even
 export type V3 = [number, number, number];
 export interface Plot { grid: number; e: [number, number]; n: [number, number]; north: number; ground: number }
 export interface Area { id: number; uid: string; name: string; unit: string; min: V3; max: V3 }
-export type EquipKind = "vertical_vessel" | "horizontal_drum" | "tank" | "column" | "pump" | "exchanger" | "sphere" | "filter" | "agitated" | "heater" | "inline_pump" | "compressor" | "recip_compressor" | "kettle" | "plate_hx" | "air_cooler" | "package";
+export type EquipKind = "vertical_vessel" | "horizontal_drum" | "tank" | "column" | "pump" | "exchanger" | "sphere" | "filter" | "agitated" | "heater" | "inline_pump" | "compressor" | "recip_compressor" | "kettle" | "plate_hx" | "air_cooler" | "package" | "vertical_pump";
 export interface Nozzle { tag: string; nps: string; rating: number; facing: string; pos: V3; dir: V3; proj: number; service: string }
 export interface Dims { d: number; l: number; h: number; elev: number; d2: number; l2: number; w: number }
-export interface Equipment { id: number; uid: string; tag: string; kind: EquipKind; pos: V3; rot: number; dims: Dims; nozzles: Nozzle[]; data: [string, string][]; area: number; platforms: Platform[] }
+export interface Equipment { id: number; uid: string; tag: string; kind: EquipKind; pos: V3; rot: number; dims: Dims; nozzles: Nozzle[]; data: [string, string][]; area: number; platforms: Platform[] ; variant?: string }
 /** A platform round a vertical item (0.3.7): height of its floor above the item's base, its arc (degrees from the item's x axis, anticlockwise), width, and a caged ladder. */
 export interface Platform { el: number; from: number; to: number; width: number; ladder: boolean; ladder_at: number }
 /** The kinds that take platforms (a round shell). */
@@ -62,7 +62,8 @@ export interface BranchRule { header_min?: string | null; header_max?: string | 
 export interface PipeClass { branches?: BranchRule[]; name: string; description: string; material: string; ratings: number[]; sizes: string[]; schedules: [string, string][]; elbow: string; components: { kind: string; min: string | null; max: string | null }[]; source: string }
 export interface Catalogue { pipes: PipeRow[]; fittings: any[]; flanges: any[]; valves: any[]; tees: { nps: string; nps_branch: string; c: number; m: number; source: string }[]; reducers: { nps: string; nps_small: string; h: number; source: string }[]; olets: { kind: string; same: boolean; nps_branch: string; height: number; base_od: number; top_od: number; weight_lb: number | null; source: string }[]; weights: WeightRow[]; templates: Template[]; steel: SteelRow[]; classes: PipeClass[]; packs: string[]; warnings: string[] }
 export interface Template { name: string; equip: Equipment; origin: string }
-export interface CatalogueOut { own?: string[]; base?: string[]; cat: Catalogue; fields: [EquipKind, string, [string, string][]][] }
+/** Variants (0.4.6): per kind, its variants as [code, name]; the first is the default. */
+export interface CatalogueOut { own?: string[]; base?: string[]; cat: Catalogue; fields: [EquipKind, string, [string, string][]][]; variants?: [EquipKind, [string, string][]][] }
 
 export interface LineRow { id: number; number: string; from: string; to: string; nps: string; class: string; rating: number; fluid: string; insulation: number; length: number; fall: number; components: number; weight: number; unweighed: number }
 export interface NozzleRow { tag: string; nps: string; rating: number; facing: string; service: string; at: V3; dir: V3; line: string }
@@ -97,7 +98,7 @@ export const ITEMS: [ItemKind, string, string][] = [
 ];
 /** The Parts panel's groups (0.2.12): group, then sub-groups of part kinds (equipment and components). */
 export const PART_GROUPS: { g: string; subs: [string, string[]][] }[] = [
-  { g: "Equipment", subs: [["Vessels and tanks", ["vertical_vessel", "horizontal_drum", "tank", "sphere", "filter", "agitated"]], ["Columns and heaters", ["column", "heater"]], ["Pumps and compressors", ["pump", "inline_pump", "compressor", "recip_compressor"]], ["Heat exchangers", ["exchanger", "kettle", "plate_hx", "air_cooler"]], ["Packages", ["package"]]] },
+  { g: "Equipment", subs: [["Vessels and tanks", ["vertical_vessel", "horizontal_drum", "tank", "sphere", "filter", "agitated"]], ["Columns and heaters", ["column", "heater"]], ["Pumps and compressors", ["pump", "inline_pump", "vertical_pump", "compressor", "recip_compressor"]], ["Heat exchangers", ["exchanger", "kettle", "plate_hx", "air_cooler"]], ["Packages", ["package"]]] },
   { g: "Valves", subs: [["Isolation", ["gate", "ball", "butterfly"]], ["Regulating", ["globe"]], ["Non-return", ["check"]], ["Strainers", ["strainer"]]] },
   { g: "Fittings", subs: [["In-line", ["flange_pair", "reducer"]], ["Branches", ["tee", "cross", "weldolet", "sockolet"]], ["Supports", ["support"]]] },
   { g: "Steel", subs: [["Members", ["steel_column", "steel_beam", "steel_brace"]], ["Racks", ["steel_rack"]], ["Access", ["steel_deck", "steel_stair"]]] },
@@ -105,9 +106,9 @@ export const PART_GROUPS: { g: string; subs: [string, string[]][] }[] = [
 /** More words each part is found by in the Parts search. */
 export const PART_WORDS: Record<string, string> = {
   vertical_vessel: "drum separator knock-out receiver accumulator vessel", horizontal_drum: "vessel separator receiver accumulator", tank: "storage atmospheric api tank",
-  column: "tower distillation absorber stripper", pump: "centrifugal rotating machine", exchanger: "heat exchanger cooler heater condenser shell tube",
+  column: "tower distillation absorber stripper", pump: "centrifugal rotating machine api 610 overhung oh1 oh2 between bearings bb1 bb2 bb3 bb4 bb5 axially split radially split multistage barrel ring section", exchanger: "heat exchanger cooler heater condenser shell tube",
   sphere: "lpg storage pressure tank ball", filter: "strainer cartridge basket separator", agitated: "reactor mixer agitator stirred tank", heater: "furnace fired heater stack burner",
-  inline_pump: "vertical centrifugal rotating machine", compressor: "centrifugal gas rotating machine blower", recip_compressor: "piston gas rotating machine",
+  inline_pump: "vertical centrifugal rotating machine api 610 in-line oh3 oh4 oh5 oh6 close coupled high speed integral gear", vertical_pump: "api 610 vertically suspended vs1 vs2 vs3 vs4 vs5 vs6 vs7 can turbine wet pit sump line shaft cantilever column", compressor: "centrifugal gas rotating machine blower", recip_compressor: "piston gas rotating machine",
   kettle: "reboiler heat exchanger", plate_hx: "gasketed heat exchanger", air_cooler: "fin fan heat exchanger cooler condenser", package: "skid vendor unit dosing injection",
   gate: "isolation block on off valve", ball: "isolation quarter turn valve", butterfly: "isolation quarter turn valve", globe: "regulating throttling control valve", check: "non-return nrv swing valve", strainer: "filter y-strainer",
   steel_column: "steel structure post upright member", steel_beam: "steel structure girder member", steel_brace: "steel structure diagonal bracing member", steel_rack: "pipe rack pipeway bents tiers sleeper steel structure", steel_deck: "platform operating access walkway grating deck", steel_stair: "stair stairs steps access",
@@ -116,10 +117,10 @@ export const PART_WORDS: Record<string, string> = {
 export const EQUIP: [EquipKind, string, string][] = [
   ["vertical_vessel", "Vertical vessel", "vvessel"], ["horizontal_drum", "Horizontal drum", "drum"], ["tank", "Storage tank", "tank"],
   ["column", "Column", "column"], ["pump", "Centrifugal pump", "pump"], ["exchanger", "Shell-and-tube exchanger", "exchanger"],
-  ["sphere", "Spherical tank", "sphere"], ["filter", "Filter vessel", "filterv"], ["agitated", "Agitated vessel", "agitated"], ["heater", "Fired heater", "heater"], ["inline_pump", "Inline pump", "ipump"], ["compressor", "Centrifugal compressor", "compressor"], ["recip_compressor", "Reciprocating compressor", "recip"], ["kettle", "Kettle reboiler", "kettle"], ["plate_hx", "Plate exchanger", "platehx"], ["air_cooler", "Air cooler", "aircooler"], ["package", "Package (skid)", "package"],
+  ["sphere", "Spherical tank", "sphere"], ["filter", "Filter vessel", "filterv"], ["agitated", "Agitated vessel", "agitated"], ["heater", "Fired heater", "heater"], ["inline_pump", "Inline pump", "ipump"], ["compressor", "Centrifugal compressor", "compressor"], ["recip_compressor", "Reciprocating compressor", "recip"], ["kettle", "Kettle reboiler", "kettle"], ["plate_hx", "Plate exchanger", "platehx"], ["air_cooler", "Air cooler", "aircooler"], ["package", "Package (skid)", "package"], ["vertical_pump", "Vertical pump", "vpump"],
 ];
 /** Each equipment type's DEXPI class (as the engine's `EquipKind::class`). */
-export const DEXPI: Record<string, string> = { vertical_vessel: "Vessel", horizontal_drum: "Vessel", tank: "Tank", column: "ProcessColumn", pump: "CentrifugalPump", exchanger: "TubularHeatExchanger", sphere: "Vessel", filter: "Filter", agitated: "Vessel", heater: "Furnace", inline_pump: "CentrifugalPump", compressor: "CentrifugalCompressor", recip_compressor: "ReciprocatingCompressor", kettle: "TubularHeatExchanger", plate_hx: "PlateHeatExchanger", air_cooler: "AirCooledHeatExchanger", package: "CustomEquipment" };
+export const DEXPI: Record<string, string> = { vertical_vessel: "Vessel", horizontal_drum: "Vessel", tank: "Tank", column: "ProcessColumn", pump: "CentrifugalPump", exchanger: "TubularHeatExchanger", sphere: "Vessel", filter: "Filter", agitated: "Vessel", heater: "Furnace", inline_pump: "CentrifugalPump", compressor: "CentrifugalCompressor", recip_compressor: "ReciprocatingCompressor", kettle: "TubularHeatExchanger", plate_hx: "PlateHeatExchanger", air_cooler: "AirCooledHeatExchanger", package: "CustomEquipment", vertical_pump: "CentrifugalPump" };
 
 /** A number typed by a person: "−" and "," are understood; empty or not a number gives null. */
 export const parseNum = (s: string): number | null => {

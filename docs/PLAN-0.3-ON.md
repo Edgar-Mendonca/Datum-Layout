@@ -38,6 +38,21 @@ All of 0.3 was released, 0.3.0 to 0.3.9 (2026-11-19 to 2026-11-21).
 
 All of 0.4 was released, 0.4.0 to 0.4.4 (2026-12-03), and 0.4.5 finished routing off (tier snap on drags, guides and anchors on auto-routed lines, wider search, riser clamps, lighter large plants).
 
+## 0.4.6 on: the equipment library (agreed 2026-12-05)
+
+The user is on a large project and asked for many more equipment assets. Numbered on in 0.4; each
+type drawn as it is built, sized on its card, standards named but no tables copied. The user's own
+project assets stay private (a template pack on their PC), never in this repository.
+
+| Step | What |
+| --- | --- |
+| 0.4.6 | Pump types (API 610): OH1–OH6, BB1–BB5, VS1–VS7, as variants chosen on the card |
+| 0.4.7 | Compressors (centrifugal split and barrel, integrally geared, screw, reciprocating), motors small and large, steam and gas turbines, gearboxes; positive-displacement pumps (plunger, screw, gear, metering) |
+| 0.4.8 | Machinery trains: driver, gearbox and machine on one baseplate |
+| 0.4.9 | Skids: lube oil console, seal gas panel, dosing, instrument air, nitrogen, fuel gas, metering |
+| 0.4.10 | Refrigeration and cooling: chillers, refrigerant receivers and economisers, cooling towers, double-pipe, hairpin and plate-fin coolers |
+| 0.4.11 | Actuated valves (SDV, BDV, MOV, ROV), relief valves with inlet and outlet, double block-and-bleed |
+
 ## 0.5.x Catalogue gaps (only with manufacturers' data)
 
 | Step | What |

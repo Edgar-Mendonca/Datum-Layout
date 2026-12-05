@@ -39,6 +39,9 @@ pub enum Op {
     /// facing out), `rise` metres up, `out` metres further from the shell. Its lines follow; a
     /// line whose run no longer leaves it square is routed again.
     MoveNozzle { equip: u32, nozzle: String, turn: f64, rise: f64, out: f64 },
+    /// Changes an item's variant (0.4.6: a pump's API 610 type): its shape, typical sizes and the
+    /// places of its typical nozzles; nozzles keep their size, rating and lines, which follow.
+    SetVariant { equip: u32, variant: String },
     /// A new line between two ends routed by the engine (0.4.2): round what is in the way, along
     /// a pipe rack's tier where one is near, with rests on the bents it crosses.
     AutoRoute { from: RouteEnd, to: RouteEnd, nps: Option<String> },
@@ -275,6 +278,21 @@ fn group(p: &mut Project, ids: &[u32], pt: impl Fn(P3) -> P3, dir: impl Fn(P3) -
 }
 
 /// How far a route leaves a nozzle before it turns: flange, reducer and elbow, to 50 mm.
+/// Changes an item, lets its lines follow, and routes again every line the change left leaving a
+/// nozzle or tee skewed (a few passes: a line routed again moves the tees its branches hang on).
+fn set_and_square(p: &mut Project, cat: &Catalogue, e: Equipment, created: &mut Vec<u32>) -> Result<(), String> {
+    let skew = |p: &Project| -> std::collections::BTreeSet<u32> { route::build(p, cat).issues.iter().filter(|i| i.text.contains("square")).map(|i| i.line).collect() };
+    let before = skew(p);
+    apply(p, Op::SetEquipment(e), cat, created)?;
+    follow_ends(p, cat);
+    for _ in 0..3 {
+        let now: Vec<u32> = skew(p).into_iter().filter(|l| !before.contains(l)).collect();
+        if now.is_empty() { break; }
+        for line in now { apply(p, Op::Reroute { line }, cat, created)?; follow_ends(p, cat); }
+    }
+    Ok(())
+}
+
 /// Puts a rest on a line wherever its run on a rack's tier crosses a bent (more than 0.5 m from a
 /// turn); a place with no room is skipped.
 fn rests_on_bents(p: &mut Project, cat: &Catalogue, line: u32) {
@@ -744,17 +762,25 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
                 n.proj += out;
                 n.pos = add(n.pos, mul(n.dir, out));
             }
-            let skew = |p: &Project| -> std::collections::BTreeSet<u32> { route::build(p, cat).issues.iter().filter(|i| i.text.contains("square")).map(|i| i.line).collect() };
-            let before = skew(p);
-            apply(p, Op::SetEquipment(e), cat, created)?;
-            follow_ends(p, cat);
-            // A turned nozzle leaves its line's first run skewed, and a line rerouted moves the tees
-            // its branches hang on: route each line the move skewed again (a few passes).
-            for _ in 0..3 {
-                let now: Vec<u32> = skew(p).into_iter().filter(|l| !before.contains(l)).collect();
-                if now.is_empty() { break; }
-                for line in now { apply(p, Op::Reroute { line }, cat, created)?; follow_ends(p, cat); }
+            set_and_square(p, cat, e, created)?;
+        }
+        Op::SetVariant { equip, variant } => {
+            let e = p.equip(equip).ok_or("That equipment item no longer exists.")?.clone();
+            let vs = crate::equipment::variants(e.kind);
+            if !vs.iter().any(|v| v.0 == variant) { return Err(format!("{} has no type {variant}.", e.kind.name())); }
+            let fresh = crate::equipment::new_variant(e.kind, &variant, &e.tag);
+            // Nozzles the new type has keep their size, rating, service and lines; others stay.
+            let mut nozzles = e.nozzles.clone();
+            for f in &fresh.nozzles {
+                match nozzles.iter_mut().find(|n| n.tag == f.tag) {
+                    Some(n) => { n.pos = f.pos; n.dir = f.dir; n.proj = f.proj; }
+                    None => nozzles.push(f.clone()),
+                }
             }
+            let mut data = e.data.clone();
+            match data.iter_mut().find(|x| x.0 == "API 610 type") { Some(x) => x.1 = variant.clone(), None => data.insert(0, ("API 610 type".into(), variant.clone())) }
+            let e2 = crate::model::Equipment { variant: variant.clone(), dims: fresh.dims, nozzles, data, ..e };
+            set_and_square(p, cat, e2, created)?;
         }
         Op::AutoRoute { from, to, nps } => {
             let port_of = |e: &RouteEnd| -> Result<(P3, Option<P3>, Option<String>), String> {

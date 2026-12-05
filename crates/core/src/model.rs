@@ -100,10 +100,11 @@ pub enum EquipKind {
     PlateHx,
     AirCooler,
     Package,
+    VerticalPump,
 }
 
 impl EquipKind {
-    pub const ALL: [EquipKind; 17] = [EquipKind::VerticalVessel, EquipKind::HorizontalDrum, EquipKind::Tank, EquipKind::Column, EquipKind::Pump, EquipKind::Exchanger, EquipKind::Sphere, EquipKind::Filter, EquipKind::Agitated, EquipKind::Heater, EquipKind::InlinePump, EquipKind::Compressor, EquipKind::RecipCompressor, EquipKind::Kettle, EquipKind::PlateHx, EquipKind::AirCooler, EquipKind::Package];
+    pub const ALL: [EquipKind; 18] = [EquipKind::VerticalVessel, EquipKind::HorizontalDrum, EquipKind::Tank, EquipKind::Column, EquipKind::Pump, EquipKind::Exchanger, EquipKind::Sphere, EquipKind::Filter, EquipKind::Agitated, EquipKind::Heater, EquipKind::InlinePump, EquipKind::Compressor, EquipKind::RecipCompressor, EquipKind::Kettle, EquipKind::PlateHx, EquipKind::AirCooler, EquipKind::Package, EquipKind::VerticalPump];
     pub fn name(self) -> &'static str {
         match self {
             EquipKind::VerticalVessel => "Vertical vessel",
@@ -123,6 +124,7 @@ impl EquipKind {
             EquipKind::PlateHx => "Plate exchanger",
             EquipKind::AirCooler => "Air cooler",
             EquipKind::Package => "Package (skid)",
+            EquipKind::VerticalPump => "Vertical pump",
         }
     }
     /// The DEXPI class name.
@@ -145,6 +147,7 @@ impl EquipKind {
             EquipKind::PlateHx => "PlateHeatExchanger",
             EquipKind::AirCooler => "AirCooledHeatExchanger",
             EquipKind::Package => "CustomEquipment",
+            EquipKind::VerticalPump => "CentrifugalPump",
         }
     }
     pub fn prefix(self) -> &'static str {
@@ -165,6 +168,7 @@ impl EquipKind {
             EquipKind::PlateHx => "E",
             EquipKind::AirCooler => "E",
             EquipKind::Package => "PK",
+            EquipKind::VerticalPump => "P",
         }
     }
 }
@@ -215,6 +219,9 @@ pub struct Equipment {
     pub area: u32,
     /// Platforms round a vertical vessel, column or tank (0.3.7).
     pub platforms: Vec<Platform>,
+    /// The kind's variant (0.4.6), by code (a pump's API 610 type: "OH2", "BB5", "VS6"…);
+    /// empty is the kind's first.
+    pub variant: String,
 }
 
 /// A platform round a vertical item (0.3.7): its walking surface's height above the item's base,

@@ -58,7 +58,7 @@ fn main() {
                 Ok(json!(base.warnings[before..].to_vec()))
             }
             "delete_template" => { let n = a["name"].as_str().unwrap_or(""); base.templates.retain(|t| t.name != n); Ok(Value::Null) }
-            "catalogue" => Ok(json!({ "base": base.classes.iter().map(|c| c.name.clone()).collect::<Vec<_>>(), "own": d.p.classes.iter().map(|c| c.name.clone()).collect::<Vec<_>>(), "cat": cat, "fields": EquipKind::ALL.iter().map(|k| (k, k.name(), equipment::fields(*k))).collect::<Vec<_>>() })),
+            "catalogue" => Ok(json!({ "base": base.classes.iter().map(|c| c.name.clone()).collect::<Vec<_>>(), "own": d.p.classes.iter().map(|c| c.name.clone()).collect::<Vec<_>>(), "cat": cat, "fields": EquipKind::ALL.iter().map(|k| (k, k.name(), equipment::fields(*k))).collect::<Vec<_>>(), "variants": EquipKind::ALL.iter().map(|k| (k, equipment::variants(*k))).collect::<Vec<_>>() })),
             "unit_table" => Ok(json!((units::shown(false), units::shown(true), units::typed()))),
             "export_pcf" => pcf::write(&d.p, &cat, a["line"].as_u64().map(|x| x as u32)).map(Value::from),
             "export_gltf" => Ok(json!(format!("data:model/gltf-binary;base64,{}", scene::b64(&gltf::glb(&d.p, &route::build(&d.p, &cat), 1))))),

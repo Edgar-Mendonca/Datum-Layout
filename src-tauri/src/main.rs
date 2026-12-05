@@ -248,13 +248,15 @@ struct CatalogueOut {
     /// The catalogue's own classes (built in or from packs), by name.
     base: Vec<String>,
     fields: Vec<Kind>,
+    /// Each kind's variants (0.4.6): code and name.
+    variants: Vec<(model::EquipKind, Vec<(&'static str, &'static str)>)>,
 }
 
 /// The catalogue and the equipment types with their size fields.
 #[tauri::command]
 fn catalogue(st: State<St>) -> CatalogueOut {
     let a = st.lock();
-    CatalogueOut { base: a.cat.classes.iter().map(|c| c.name.clone()).collect(), own: a.doc.p.classes.iter().map(|c| c.name.clone()).collect(), cat: a.cat.for_project(&a.doc.p).into_owned(), fields: model::EquipKind::ALL.iter().map(|k| (*k, k.name(), equipment::fields(*k))).collect() }
+    CatalogueOut { base: a.cat.classes.iter().map(|c| c.name.clone()).collect(), own: a.doc.p.classes.iter().map(|c| c.name.clone()).collect(), cat: a.cat.for_project(&a.doc.p).into_owned(), fields: model::EquipKind::ALL.iter().map(|k| (*k, k.name(), equipment::fields(*k))).collect(), variants: model::EquipKind::ALL.iter().map(|k| (*k, equipment::variants(*k))).collect() }
 }
 
 /// Where the user's own equipment templates are kept (set at start-up).

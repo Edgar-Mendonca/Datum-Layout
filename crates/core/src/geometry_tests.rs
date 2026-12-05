@@ -1035,3 +1035,22 @@ fn auto_route_puts_guides_at_the_ends_and_an_anchor_in_the_middle() {
     assert_eq!(sup.last().unwrap().1, S::Guide);
     assert_eq!(sup.iter().filter(|s| s.1 == S::Anchor).count(), 1, "{sup:?}");
 }
+
+#[test]
+fn a_pump_changes_its_api_610_type_and_its_lines_follow() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(crate::examples::get("pumps").unwrap());
+    let pa = d.p.equipment.iter().find(|e| e.tag == "P-101A").unwrap().clone();
+    for v in ["OH1", "BB2", "BB5", "OH2"] {
+        d.apply(Op::SetVariant { equip: pa.id, variant: v.into() }, &cat).unwrap();
+        let e = d.p.equip(pa.id).unwrap();
+        assert_eq!(crate::equipment::variant(e), v);
+        assert!(e.data.iter().any(|x| x.0 == "API 610 type" && x.1 == v));
+        // Its suction and discharge keep their lines; every line still joins up square.
+        assert!(d.p.lines.iter().any(|l| matches!(&l.to, End::Nozzle { equip, nozzle } if *equip == pa.id && nozzle == "S")), "{v}");
+        let b = build(&d.p, &cat);
+        assert!(!b.issues.iter().any(|i| i.text.contains("square") || i.text.contains("does not fit")), "{v}: {:?}", b.issues);
+        assert!(connection_issues(&d.p, &cat, &b).iter().all(|i| i.kind == "rule"), "{v}: {:?}", connection_issues(&d.p, &cat, &b));
+    }
+    assert!(d.apply(Op::SetVariant { equip: pa.id, variant: "VS1".into() }, &cat).is_err());
+}

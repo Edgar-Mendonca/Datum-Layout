@@ -1,5 +1,35 @@
 # What's new in Datum Layout
 
+## 0.4.6 — 2026-12-05
+Pump types (API 610). The first step of a larger equipment library.
+
+- **Types for each pump.** An equipment item can now have a type, chosen on its card (General tab): its shape, typical sizes and the places of its suction and discharge go with it.
+- **Centrifugal pump:**
+  - **OH1:** overhung, foot mounted;
+  - **OH2:** overhung, centreline mounted (as before);
+  - **BB1 and BB3:** between bearings, axially split, with the split flange and side nozzles;
+  - **BB2:** radially split, with centreline feet and top nozzles;
+  - **BB4:** ring sections held by tie bolts;
+  - **BB5:** a barrel with its bolted discharge cover.
+
+  Each has bearing housings at both ends, a coupling guard and the motor.
+- **Inline pump:**
+  - **OH3:** bearing frame and lantern;
+  - **OH4:** rigidly coupled;
+  - **OH5:** close coupled;
+  - **OH6:** high speed, with its gearbox.
+- **Vertical pump** (new):
+  - **VS1, VS2 and VS3:** wet pit, with diffuser bowls, a volute or an axial-flow bowl;
+  - **VS4 and VS5:** sump pumps under a cover plate;
+  - **VS6 and VS7:** can pumps.
+
+  The discharge head and motor stand at grade, and the column hangs down by its setting depth.
+- **Changing a pump's type** redraws it and moves its suction and discharge to where that type has them. Their sizes and lines stay, the lines follow, and a line left skewed is routed again.
+- **Finding them:** search the Parts panel by type (for example "BB5" or "can"). The type shows in the plant tree and on the datasheet.
+- **Help:** a new help card explains the types.
+
+Next: compressors, drivers, gearboxes and positive-displacement pumps (0.4.7).
+
 ## 0.4.5 — 2026-12-03
 Routing, finished off.
 

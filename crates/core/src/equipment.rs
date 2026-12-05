@@ -28,11 +28,98 @@ pub fn fields(k: EquipKind) -> Vec<(&'static str, &'static str)> {
         EquipKind::PlateHx => vec![("l", "Frame length"), ("w", "Frame width"), ("h", "Frame height")],
         EquipKind::AirCooler => vec![("l", "Tube length"), ("w", "Bay width"), ("h", "Bundle above base"), ("d", "Fan diameter")],
         EquipKind::Package => vec![("l", "Skid length"), ("w", "Skid width"), ("h", "Height")],
+        EquipKind::VerticalPump => vec![("d", "Bowl diameter"), ("h", "Discharge centreline above base"), ("elev", "Setting depth below base"), ("w", "Discharge head width"), ("d2", "Motor diameter"), ("l2", "Motor length")],
     }
+}
+
+/// A kind's variants (0.4.6): code and name; the first is the kind's default. A pump's are its
+/// API 610 types.
+pub fn variants(k: EquipKind) -> Vec<(&'static str, &'static str)> {
+    match k {
+        EquipKind::Pump => vec![
+            ("OH2", "OH2 · overhung, centreline mounted"), ("OH1", "OH1 · overhung, foot mounted"),
+            ("BB1", "BB1 · between bearings, axially split, 1–2 stage"), ("BB2", "BB2 · between bearings, radially split, 1–2 stage"),
+            ("BB3", "BB3 · between bearings, axially split, multistage"), ("BB4", "BB4 · between bearings, ring section multistage"),
+            ("BB5", "BB5 · between bearings, barrel (double casing)"),
+        ],
+        EquipKind::InlinePump => vec![
+            ("OH3", "OH3 · vertical in-line, bearing frame"), ("OH4", "OH4 · vertical in-line, rigidly coupled"),
+            ("OH5", "OH5 · vertical in-line, close coupled"), ("OH6", "OH6 · high speed, integral gear"),
+        ],
+        EquipKind::VerticalPump => vec![
+            ("VS1", "VS1 · wet pit, diffuser bowls"), ("VS2", "VS2 · wet pit, volute"), ("VS3", "VS3 · wet pit, axial flow"),
+            ("VS4", "VS4 · sump pump, line shaft"), ("VS5", "VS5 · sump pump, cantilever"),
+            ("VS6", "VS6 · double casing (can), diffuser"), ("VS7", "VS7 · double casing (can), volute"),
+        ],
+        _ => vec![],
+    }
+}
+
+/// An item's variant code: its own, or its kind's first.
+pub fn variant(e: &Equipment) -> &str {
+    if !e.variant.is_empty() { return &e.variant; }
+    variants(e.kind).first().map(|v| v.0).unwrap_or("")
+}
+
+/// A new item of a kind and variant: typical sizes, nozzles and datasheet lines.
+pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
+    let mut e = new(kind, tag);
+    if variants(kind).iter().any(|v| v.0 == variant) { e.variant = variant.into(); }
+    let n = |tag: &str, nps: &str, pos: P3, dir: P3, service: &str| Nozzle { tag: tag.into(), nps: nps.into(), rating: 300, facing: "RF".into(), pos, dir, proj: 0.2, service: service.into() };
+    match (kind, variant) {
+        (EquipKind::Pump, "BB1" | "BB2" | "BB3" | "BB4" | "BB5") => {
+            let multi = matches!(variant, "BB3" | "BB4" | "BB5");
+            let d = Dims { d: if multi { 0.6 } else { 0.75 }, h: 0.85, l: if multi { 4.2 } else { 3.6 }, w: 1.2, d2: 0.8, l2: 1.5, elev: 0.0 };
+            let (xc, lc) = bb_casing(&d, variant);
+            let r = d.d / 2.0;
+            e.nozzles = match variant {
+                // Side suction and side discharge, from opposite sides.
+                "BB1" | "BB3" => vec![n("S", "8", [xc - lc * 0.3, -(r + 0.25), d.h - r * 0.3], [0.0, -1.0, 0.0], "Suction"), n("D", "6", [xc + lc * 0.3, r + 0.25, d.h - r * 0.3], [0.0, 1.0, 0.0], "Discharge")],
+                // Top suction and top discharge.
+                _ => { let top = d.h + r * if variant == "BB5" { 1.15 } else { 1.0 } + 0.25; vec![n("S", "8", [xc - lc * 0.3, 0.0, top], [0.0, 0.0, 1.0], "Suction"), n("D", "6", [xc + lc * 0.3, 0.0, top], [0.0, 0.0, 1.0], "Discharge")] }
+            };
+            e.data = vec![("API 610 type".into(), variant.into()), ("Flow".into(), "250 m³/h".into()), ("Differential head".into(), if multi { "900 m" } else { "120 m" }.into()), ("Driver".into(), if multi { "1.5 MW motor" } else { "250 kW motor" }.into())];
+            e.dims = d;
+        }
+        (EquipKind::Pump, v) => { e.data.insert(0, ("API 610 type".into(), if v.is_empty() { "OH2" } else { v }.into())); }
+        (EquipKind::InlinePump, v) => { e.data.insert(0, ("API 610 type".into(), if v.is_empty() { "OH3" } else { v }.into())); }
+        (EquipKind::VerticalPump, v) => {
+            let can = matches!(v, "VS6" | "VS7");
+            let d = Dims { d: 0.5, h: 1.0, elev: if can { 4.0 } else { 6.0 }, w: 0.9, d2: 0.7, l2: 1.3, l: 0.0 };
+            let hx = d.w * 0.4;
+            e.nozzles = vec![n("D", "8", [hx + 0.25, 0.0, d.h], [1.0, 0.0, 0.0], "Discharge")];
+            if can { e.nozzles.push(n("S", "10", [-(hx + 0.25), 0.0, d.h * 0.55], [-1.0, 0.0, 0.0], "Suction")); }
+            e.data = vec![("API 610 type".into(), if v.is_empty() { "VS1" } else { v }.into()), ("Flow".into(), "400 m³/h".into()), ("Differential head".into(), "60 m".into()), ("Motor".into(), "110 kW".into())];
+            e.dims = d;
+        }
+        _ => {}
+    }
+    e
+}
+
+/// A between-bearings pump's casing: its centre along the baseplate and its length.
+fn bb_casing(d: &Dims, variant: &str) -> (f64, f64) {
+    let lc = if matches!(variant, "BB3" | "BB4" | "BB5") { 2.6 * d.d } else { 1.4 * d.d };
+    (-d.l / 2.0 + 0.45 + lc / 2.0, lc)
 }
 
 /// A new item of a kind: typical sizes, nozzles and datasheet lines.
 pub fn new(kind: EquipKind, tag: &str) -> Equipment {
+    if kind == EquipKind::VerticalPump { let mut e = new_plain(kind, tag); let v = new_variant_vertical(&mut e); return v; }
+    new_plain(kind, tag)
+}
+
+fn new_variant_vertical(e: &mut Equipment) -> Equipment {
+    let n = |tag: &str, nps: &str, pos: P3, dir: P3, service: &str| Nozzle { tag: tag.into(), nps: nps.into(), rating: 300, facing: "RF".into(), pos, dir, proj: 0.2, service: service.into() };
+    let d = Dims { d: 0.5, h: 1.0, elev: 6.0, w: 0.9, d2: 0.7, l2: 1.3, l: 0.0 };
+    e.nozzles = vec![n("D", "8", [d.w * 0.4 + 0.25, 0.0, d.h], [1.0, 0.0, 0.0], "Discharge")];
+    e.data = vec![("API 610 type".into(), "VS1".into()), ("Flow".into(), "400 m³/h".into()), ("Differential head".into(), "60 m".into()), ("Motor".into(), "110 kW".into())];
+    e.dims = d;
+    e.clone()
+}
+
+/// A new item of a kind with its typical sizes, before any variant.
+fn new_plain(kind: EquipKind, tag: &str) -> Equipment {
     let n = |tag: &str, nps: &str, pos: P3, dir: P3, service: &str| Nozzle { tag: tag.into(), nps: nps.into(), rating: 150, facing: "RF".into(), pos, dir, proj: 0.2, service: service.into() };
     let (dims, nozzles, data): (Dims, Vec<Nozzle>, Vec<(&str, &str)>) = match kind {
         EquipKind::VerticalVessel => {
@@ -131,6 +218,10 @@ pub fn new(kind: EquipKind, tag: &str) -> Equipment {
             let xh = d.l / 2.0 + 0.15;
             (d.clone(), vec![n("N1", "8", [-xh, 0.0, d.h + 0.45 + 0.2], [0.0, 0.0, 1.0], "Inlet"), n("N2", "6", [xh, 0.0, d.h - 0.15 - 0.2], [0.0, 0.0, -1.0], "Outlet")],
              vec![("Duty", "3 MW"), ("Fans", "2, 22 kW each"), ("Design", "20 bar, 180 °C")])
+        }
+        EquipKind::VerticalPump => {
+            // Filled in by `new_variant` (its first variant).
+            (Dims::default(), vec![], vec![])
         }
         EquipKind::Package => {
             let d = Dims { l: 4.0, w: 2.5, h: 2.5, ..Dims::default() };
@@ -249,6 +340,52 @@ fn body(e: &Equipment) -> Vec<Shape> {
             manway(&mut v, [0.0, -(r - 0.05), 0.75], [0.0, -1.0, 0.0], 0.3);
             manway(&mut v, [-r * 0.5, -r * 0.3, d.h], z, 0.3);
         }
+        EquipKind::Pump if variant(e).starts_with("BB") => {
+            // Between bearings: the casing between two bearing housings, the coupling guard and
+            // the motor, on a baseplate; centreline feet.
+            let bt = 0.15;
+            v.push(bx([0.0, 0.0, 0.06], [d.l / 2.0, d.w / 2.0, 0.06]));
+            v.push(bx([0.0, 0.0, 0.135], [d.l / 2.0 - 0.03, d.w / 2.0 - 0.03, 0.015]));
+            let vr = variant(e);
+            let (xc, lc) = bb_casing(d, vr);
+            let (c0, c1) = (xc - lc / 2.0, xc + lc / 2.0);
+            match vr {
+                "BB1" | "BB3" => {
+                    // Axially split: the casing with its split flange along the shaft.
+                    v.push(tx(c0, c1, d.h, r));
+                    v.push(bx([xc, 0.0, d.h], [lc / 2.0, r * 1.14, 0.03]));
+                    if vr == "BB1" { v.push(tx(xc - lc * 0.22, xc + lc * 0.22, d.h, r * 1.12)); }
+                    else { for k in 0..5 { let x = c0 + lc * (k as f64 + 0.5) / 5.0; v.push(tx(x - lc * 0.06, x + lc * 0.06, d.h, r * 1.06)); } }
+                }
+                "BB2" => {
+                    v.push(tx(c0 + 0.06, c1 - 0.06, d.h, r));
+                    for x in [c0, c1 - 0.06] { v.push(tx(x, x + 0.06, d.h, r * 1.12)); }
+                }
+                "BB4" => {
+                    // Ring sections held by tie bolts between the end covers.
+                    let n = 6;
+                    for k in 0..n { let x = c0 + 0.08 + (lc - 0.16) * k as f64 / n as f64; v.push(tx(x, x + (lc - 0.16) / n as f64 - 0.01, d.h, r)); v.push(tx(x - 0.01, x + 0.01, d.h, r * 1.05)); }
+                    for x in [c0, c1 - 0.08] { v.push(tx(x, x + 0.08, d.h, r * 1.18)); }
+                    for (sy, sz) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] { v.push(Shape::tube([c0, sy * r * 0.88, d.h + sz * r * 0.88], [c1, sy * r * 0.88, d.h + sz * r * 0.88], 0.025)); }
+                }
+                _ => {
+                    // The barrel, with its discharge cover bolted on at the far end.
+                    v.push(tx(c0, c1 - 0.14, d.h, r * 1.15));
+                    v.push(tx(c1 - 0.14, c1, d.h, r * 1.32));
+                    v.push(Shape::Head { base: [c1, 0.0, d.h], dir: x, r: r * 0.9, depth: r * 0.25 });
+                }
+            }
+            // Centreline feet at both ends of the casing.
+            for xf in [c0 + lc * 0.12, c1 - lc * 0.12] { for sy in [-1.0, 1.0] { v.push(bx([xf, sy * r * 1.1, (d.h + bt) / 2.0], [0.08, 0.08, ((d.h - bt) / 2.0).max(0.01)])); } }
+            // Bearing housings at both ends, each on a pedestal.
+            for (xa, xb) in [(c0 - 0.3, c0), (c1, c1 + 0.3)] {
+                v.push(tx(xa, xb, d.h, r * 0.38));
+                v.push(bx([(xa + xb) / 2.0, 0.0, (d.h - r * 0.38 + bt) / 2.0], [0.1, r * 0.35, ((d.h - r * 0.38 - bt) / 2.0).max(0.01)]));
+            }
+            let xm = d.l / 2.0 - d.l2 - 0.05;
+            guard(&mut v, c1 + 0.3, xm, d.h, (r * 0.45).max(0.12));
+            motor(&mut v, xm, d.l2, d.h, d.d2 / 2.0, bt);
+        }
         EquipKind::Pump => {
             // End-suction pump: casing, cover, bearing frame, coupling guard, motor, on a baseplate.
             let bt = 0.15;
@@ -260,7 +397,14 @@ fn body(e: &Equipment) -> Vec<Shape> {
             v.push(tx(c0, c1, d.h, r));
             v.push(tx(c1, c1 + 0.03, d.h, r * 1.06));
             v.push(Shape::Frustum { a: [c1 + 0.03, 0.0, d.h], b: [c1 + 0.08, 0.0, d.h], r1: r * 0.8, r2: r * 0.5 });
-            v.push(bx([x0, 0.0, (d.h - r * 0.6 + bt) / 2.0], [d.d * 0.16, d.d * 0.32, ((d.h - r * 0.6 - bt) / 2.0).max(0.01)]));
+            if variant(e) == "OH1" {
+                // Foot mounted: two feet under the casing.
+                for sy in [-1.0, 1.0] { v.push(bx([x0, sy * r * 0.5, (d.h - r * 0.85 + bt) / 2.0], [d.d * 0.14, d.d * 0.08, ((d.h - r * 0.85 - bt) / 2.0).max(0.01)])); }
+            } else {
+                // Centreline mounted: supports reaching up to the casing's sides.
+                v.push(bx([x0, 0.0, (d.h - r * 0.6 + bt) / 2.0], [d.d * 0.16, d.d * 0.32, ((d.h - r * 0.6 - bt) / 2.0).max(0.01)]));
+                for sy in [-1.0, 1.0] { v.push(bx([x0, sy * r * 1.02, d.h - r * 0.1], [d.d * 0.1, r * 0.1, r * 0.12])); }
+            }
             let xa = c1 + 0.08;
             let xb = xa + (xm - xa) * 0.6;
             v.push(Shape::Frustum { a: [xa, 0.0, d.h], b: [xb, 0.0, d.h], r1: r * 0.5, r2: r * 0.4 });
@@ -344,9 +488,23 @@ fn body(e: &Equipment) -> Vec<Shape> {
             v.push(tx(-d.d, d.d, d.h, r * 0.55));
             v.push(tz(d.h - r, d.h + r, r));
             v.push(tz(d.h + r, d.h + r + 0.03, r * 1.08));
-            // Motor stool (open lantern) and a vertical motor with its cowl and terminal box.
-            v.push(Shape::Frustum { a: [0.0, 0.0, d.h + r + 0.03], b: [0.0, 0.0, d.h + r + 0.25], r1: r * 0.6, r2: d.d2 * 0.45 });
-            let m0 = d.h + r + 0.25;
+            // What stands between casing and motor depends on the type: a bearing frame and an
+            // open lantern (OH3), a rigid coupling in a lantern (OH4), nothing (OH5), a gearbox (OH6).
+            let base = d.h + r + 0.03;
+            let m0 = match variant(e) {
+                "OH5" => base,
+                "OH6" => {
+                    v.push(bx([0.0, 0.0, base + 0.22], [d.d * 0.7, d.d * 0.55, 0.22]));
+                    v.push(tz(base + 0.44, base + 0.5, d.d2 * 0.45));
+                    base + 0.5
+                }
+                "OH4" => { v.push(Shape::Frustum { a: [0.0, 0.0, base], b: [0.0, 0.0, base + 0.2], r1: r * 0.6, r2: d.d2 * 0.45 }); base + 0.2 }
+                _ => {
+                    v.push(tz(base, base + 0.18, r * 0.42));
+                    v.push(Shape::Frustum { a: [0.0, 0.0, base + 0.18], b: [0.0, 0.0, base + 0.4], r1: r * 0.6, r2: d.d2 * 0.45 });
+                    base + 0.4
+                }
+            };
             v.push(tz(m0, m0 + d.l2 * 0.8, d.d2 / 2.0));
             v.push(tz(m0 + d.l2 * 0.8, m0 + d.l2, d.d2 / 2.0 * 0.95));
             v.push(Shape::Head { base: [0.0, 0.0, m0 + d.l2], dir: z, r: d.d2 / 2.0 * 0.95, depth: 0.03 });
@@ -422,6 +580,40 @@ fn body(e: &Equipment) -> Vec<Shape> {
                 v.push(Shape::tube([x0, 0.0, d.h - 1.05], [x0, 0.0, d.h - 0.9], d.d / 2.0 * 0.85));
                 v.push(Shape::tube([x0, 0.0, d.h - 1.15], [x0, 0.0, d.h - 1.05], 0.15));
                 v.push(Shape::tube([x0, 0.0, d.h - 1.75], [x0, 0.0, d.h - 1.2], 0.18));
+            }
+        }
+        EquipKind::VerticalPump => {
+            // At grade: the sole plate, the discharge head, the motor stand and the motor. Below:
+            // the column down to the bowls (or casing) and the bell mouth; a can pump's can.
+            let vr = variant(e);
+            let hw = d.w / 2.0;
+            v.push(bx([0.0, 0.0, 0.025], [hw, hw, 0.025]));
+            v.push(tz(0.05, d.h + 0.3, hw * 0.8));
+            v.push(Shape::Frustum { a: [0.0, 0.0, d.h + 0.3], b: [0.0, 0.0, d.h + 0.75], r1: hw * 0.8, r2: d.d2 * 0.42 });
+            let m0 = d.h + 0.75;
+            v.push(tz(m0, m0 + d.l2 * 0.85, d.d2 / 2.0));
+            v.push(tz(m0 + d.l2 * 0.85, m0 + d.l2, d.d2 / 2.0 * 0.95));
+            v.push(Shape::Head { base: [0.0, 0.0, m0 + d.l2], dir: z, r: d.d2 / 2.0 * 0.95, depth: 0.04 });
+            v.push(bx([d.d2 * 0.58, 0.0, m0 + d.l2 * 0.35], [0.07, 0.08, 0.07]));
+            let deep = -d.elev;
+            let can = matches!(vr, "VS6" | "VS7");
+            if can {
+                v.push(Shape::tube([0.0, 0.0, -0.06], [0.0, 0.0, 0.0], r * 1.75));
+                v.push(Shape::tube([0.0, 0.0, deep], [0.0, 0.0, -0.06], r * 1.45));
+                v.push(Shape::Head { base: [0.0, 0.0, deep], dir: [0.0, 0.0, -1.0], r: r * 1.45, depth: r * 0.4 });
+            } else {
+                let bowl = match vr { "VS4" | "VS5" => r * 1.6, _ => 1.4 };
+                v.push(Shape::tube([0.0, 0.0, deep + bowl], [0.0, 0.0, 0.0], r * 0.45));
+                match vr {
+                    "VS2" | "VS4" | "VS5" => {
+                        // A volute casing at the foot (a sump pump's under its cover plate).
+                        v.push(Shape::tube([-r, 0.0, deep + bowl * 0.5], [r, 0.0, deep + bowl * 0.5], bowl * 0.45));
+                        if vr != "VS2" { v.push(bx([0.0, 0.0, -0.03], [hw * 1.3, hw * 1.3, 0.03])); v.push(Shape::tube([r * 1.4, 0.0, deep + bowl * 0.5], [r * 1.4, 0.0, -0.06], r * 0.3)); }
+                    }
+                    "VS3" => { v.push(Shape::Frustum { a: [0.0, 0.0, deep + bowl], b: [0.0, 0.0, deep + 0.3], r1: r * 0.6, r2: r }); }
+                    _ => { for k in 0..3 { let z0 = deep + 0.3 + k as f64 * 0.37; v.push(Shape::tube([0.0, 0.0, z0], [0.0, 0.0, z0 + 0.33], r)); v.push(Shape::tube([0.0, 0.0, z0 + 0.33], [0.0, 0.0, z0 + 0.37], r * 1.06)); } }
+                }
+                if !matches!(vr, "VS4" | "VS5") { v.push(Shape::Frustum { a: [0.0, 0.0, deep + 0.3], b: [0.0, 0.0, deep], r1: r, r2: r * 1.4 }); }
             }
         }
         EquipKind::Package => {
@@ -589,8 +781,10 @@ mod tests {
     #[test]
     fn every_type_has_its_nozzles_outside_its_body_facing_out() {
         let cat = Catalogue::builtin();
-        for k in EquipKind::ALL {
-            let mut e = new(k, "X-1");
+        // Every kind, and every variant of it (0.4.6).
+        let all: Vec<(EquipKind, String)> = EquipKind::ALL.iter().flat_map(|k| { let mut v = vec![(*k, String::new())]; v.extend(variants(*k).into_iter().map(|x| (*k, x.0.to_string()))); v }).collect();
+        for (k, var) in all {
+            let mut e = new_variant(k, &var, "X-1");
             e.pos = [10.0, 5.0, 0.0];
             e.rot = 90.0;
             let (body, noz) = shapes(&e, &cat);
@@ -598,16 +792,17 @@ mod tests {
             assert!(!fields(k).is_empty());
             let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
             for s in &body { let (a, b) = s.aabb(); for i in 0..3 { lo[i] = lo[i].min(a[i]); hi[i] = hi[i].max(b[i]); } }
-            assert!(lo[2] >= -1e-9, "{k:?} sits on its base");
+            // (A vertical pump hangs its column down into its pit or can, below its base.)
+            assert!(lo[2] >= -1e-9 || k == EquipKind::VerticalPump, "{k:?} {var} sits on its base");
             for n in &noz {
                 // The face is outside the body's box along its direction, and the port points away.
                 let c = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0];
                 let outside = body.iter().all(|s| { let (a, b) = s.aabb(); (0..3).any(|i| n.port.p[i] < a[i] - 1e-6 || n.port.p[i] > b[i] + 1e-6) });
-                assert!(outside, "{k:?} {} face inside the body", n.tag);
+                assert!(outside, "{k:?} {var} {} face inside the body", n.tag);
                 let q = crate::parts::add(n.port.p, crate::parts::mul(n.port.d, 0.3));
-                assert!(body.iter().all(|s| { let (a, b) = s.aabb(); (0..3).any(|i| q[i] < a[i] || q[i] > b[i]) }), "{k:?} {} faces into the body", n.tag);
+                assert!(body.iter().all(|s| { let (a, b) = s.aabb(); (0..3).any(|i| q[i] < a[i] || q[i] > b[i]) }), "{k:?} {var} {} faces into the body", n.tag);
                 let _ = (c, dot(n.port.d, n.port.d));
-                assert!(n.port.p[2] > 0.3, "{k:?} {} too near the ground", n.tag);
+                assert!(n.port.p[2] > 0.3, "{k:?} {var} {} too near the ground", n.tag);
             }
         }
         // Rotation keeps nozzle distances from the origin.

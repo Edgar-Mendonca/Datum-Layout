@@ -136,6 +136,7 @@ const [eqTab, setEqTab] = createSignal<"general" | "nozzles" | "platforms" | "da
 let lastEq = 0;
 const EquipInsp = (p: { e: Equipment }) => {
   const fields = () => catalogue()?.fields.find(f => f[0] === p.e.kind)?.[2] ?? [];
+  const kindVariants = () => catalogue()?.variants?.find(v => v[0] === p.e.kind)?.[1] ?? [];
   const set = (e: Partial<Equipment>) => act({ SetEquipment: { ...p.e, ...e } });
   const setN = (i: number, n: Partial<Nozzle>) => set({ nozzles: p.e.nozzles.map((x, j) => j === i ? { ...x, ...n } : x) });
   const addN = () => { let k = p.e.nozzles.length + 1; while (p.e.nozzles.some(n => n.tag === `N${k}`)) k++; set({ nozzles: [...p.e.nozzles, { tag: `N${k}`, nps: "2", rating: 150, facing: "RF", pos: [0, 0, 1], dir: [1, 0, 0], proj: 0.2, service: "" }] }); };
@@ -158,6 +159,9 @@ const EquipInsp = (p: { e: Equipment }) => {
     <Show when={eqTab() === "general"}>
     <Row l="Tag"><input value={p.e.tag} onChange={e => set({ tag: e.currentTarget.value })} /></Row>
     <p class="muted iwhat">{EQUIP.find(x => x[0] === p.e.kind)?.[1]} · DEXPI class {DEXPI[p.e.kind]}</p>
+    <Show when={kindVariants().length}><Row l="Type" h="pumps"><select class="eqvariant" onChange={e => act({ SetVariant: { equip: p.e.id, variant: e.currentTarget.value } })}>
+      <For each={kindVariants()}>{([c, l]) => <option value={c} selected={(p.e.variant || kindVariants()[0][0]) === c}>{l}</option>}</For>
+    </select></Row></Show>
     <h4>Position <Help k="move" /></h4>
     <V3In v={p.e.pos} set={v => set({ pos: v })} />
     <Row l="Rotation"><DegIn v={p.e.rot} set={v => set({ rot: v })} /></Row>

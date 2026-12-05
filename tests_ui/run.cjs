@@ -590,11 +590,22 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   for (const k of eqKinds) { await p.dblclick(`.partsp details.catgrp .cattile[data-kind="${k}"]`); await settle(250); }
   check("a click on a part never moves the list (Recent keeps its height)", await p.$eval(".partsp details.catgrp", el => el.open));
   st = await state();
-  check("all seventeen equipment types place from the Parts panel", eqKinds.length === 17 && st.p.equipment.length === 17, `${eqKinds.length} ${st.p.equipment.length}`);
-  check("every type is drawn with its nozzles", (await ask("scene")).ok.parts.filter(q => q.kind === "nozzle").length >= 17 * 2);
+  check("all eighteen equipment types place from the Parts panel", eqKinds.length === 18 && st.p.equipment.length === 18, `${eqKinds.length} ${st.p.equipment.length}`);
+  check("every type is drawn with its nozzles", (await ask("scene")).ok.parts.filter(q => q.kind === "nozzle").length >= 17 * 2 + 1);
   const ck = (await ask("check")).ok;
   check("placed apart, they do not clash", !ck.some(i => i.kind === "clash"), JSON.stringify(ck.map(i => i.text).slice(0, 3)));
   if (shots) { await p.keyboard.press("Escape"); await p.keyboard.press("f"); await settle(500); await shot("all-equipment"); }
+
+  // 8e2. Pump types (0.4.6): a centrifugal pump's card changes its API 610 type.
+  const pumpE = st.p.equipment.find(e => e.kind === "pump");
+  await p.click(`.tree .ti[data-id="${pumpE.id}"]`); await settle(300);
+  await p.click('.insp .itabs button:has-text("General")'); await settle(200);
+  const types = await p.$$eval(".insp select.eqvariant option", els => els.map(e => e.value));
+  check("a pump's card offers its API 610 types", ["OH1", "OH2", "BB1", "BB2", "BB3", "BB4", "BB5"].every(t => types.includes(t)), JSON.stringify(types));
+  await p.selectOption(".insp select.eqvariant", "BB5"); await settle(700);
+  const pump5 = (await state()).p.equipment.find(e => e.id === pumpE.id);
+  check("choosing BB5 makes it a barrel pump with top suction and discharge", pump5.variant === "BB5" && pump5.nozzles.filter(n => n.dir[2] > 0.9).length === 2 && (await p.textContent(".tree")).includes("BB5"), JSON.stringify(pump5.nozzles.map(n => n.dir)));
+  if (shots) { await p.keyboard.press("Escape"); await shot("pump-bb5"); }
 
   // 8g. Steel (0.3.0): two columns, a beam between their tops, a brace; the card changes a section.
   await open(null); await settle(300);
