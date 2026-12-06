@@ -1,5 +1,22 @@
 # What's new in Datum Layout
 
+## 0.4.9 — 2026-12-06
+Skids: the fourth step of the equipment library.
+
+- **Package (skid) types**, chosen on its card. Each is drawn on its skid of beams and deck, with its usual connections:
+  - **General package:** enclosure and control panel (as before).
+  - **Lube oil console (API 614):** reservoir with main and standby pumps, twin coolers and filters. Connections: supply, return, cooling water in and out.
+  - **Seal gas panel (API 692):** panel with gauges and controllers, twin filters. Connections: supply, to the seals, vent.
+  - **Chemical dosing skid:** bunded tray, tank with mixer, two metering pumps. Connections: fill, injection.
+  - **Instrument air package:** compressor enclosure, aftercooler, two dryer towers, receiver. Connections: air out, condensate drain.
+  - **Nitrogen generator (PSA):** air filters, two adsorber towers, buffer vessel, analyser panel. Connections: air in, nitrogen out, vent.
+  - **Fuel gas conditioning skid:** knock-out drum, twin filter-coalescers, superheater. Connections: gas in and out, liquid drain, heating medium in and out.
+  - **Metering skid:** inlet and outlet headers, two meter runs with valves, flow conditioners and meters, analyser cabinet.
+- **Changing the type** brings that type's connections; ones a line uses stay.
+- **Finding them:** Parts › Packages; search by service (for example "lube oil", "seal gas" or "API 614"). A new help card explains them.
+
+Next: refrigeration and cooling (0.4.10).
+
 ## 0.4.8 — 2026-12-05
 Machinery trains: the third step of the equipment library.
 

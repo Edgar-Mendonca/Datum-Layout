@@ -64,6 +64,11 @@ pub fn variants(k: EquipKind) -> Vec<(&'static str, &'static str)> {
             ("plunger", "Plunger, reciprocating (API 674)"), ("screw", "Screw, twin rotor (API 676)"),
             ("gear", "Gear (API 676)"), ("metering", "Metering, diaphragm (API 675)"),
         ],
+        EquipKind::Package => vec![
+            ("general", "General package, enclosed"), ("lube_oil", "Lube oil console (API 614)"), ("seal_gas", "Seal gas panel (API 692)"),
+            ("dosing", "Chemical dosing skid"), ("inst_air", "Instrument air package"), ("nitrogen", "Nitrogen generator (PSA)"),
+            ("fuel_gas", "Fuel gas conditioning skid"), ("metering", "Metering skid"),
+        ],
         EquipKind::Train => vec![
             ("motor_comp", "Motor and centrifugal compressor"), ("motor_gb_comp", "Motor, gearbox and centrifugal compressor"),
             ("st_comp", "Steam turbine and centrifugal compressor"), ("gt_gb_comp", "Gas turbine, gearbox and centrifugal compressor"),
@@ -211,6 +216,58 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
             e.data = vec![("Type".into(), name.into()), ("Driver".into(), drv), ("Gearbox".into(), if t.gb.is_some() { "Parallel shaft, speed increaser" } else { "None, direct coupled" }.into()),
                 ("Driven".into(), if pump { "Barrel pump, multistage (BB5)" } else { "Centrifugal compressor" }.into()),
                 ("Power".into(), match v { "gt_gb_comp" => "25 MW", "motor_comp" | "motor_gb_comp" => "8 MW", "st_comp" => "2.5 MW", _ => "2 MW" }.into())];
+        }
+        (EquipKind::Package, v) if v != "general" => {
+            let zt = 0.22;
+            let (d, noz, dat): (Dims, Vec<Nozzle>, Vec<(&str, &str)>) = match v {
+                "lube_oil" => {
+                    let d = Dims { l: 5.0, w: 2.4, h: 2.2, ..Dims::default() };
+                    let yw = -(d.w / 2.0 + 0.2);
+                    (d.clone(), vec![n("LOS", "3", [d.l / 2.0 + 0.2, 0.0, zt + 0.5], [1.0, 0.0, 0.0], "Lube oil supply"), n("LOR", "4", [-(d.l / 2.0 + 0.2), 0.0, zt + 1.0], [-1.0, 0.0, 0.0], "Lube oil return"),
+                        n("CWS", "2", [d.l * 0.08, yw, zt + 0.9], [0.0, -1.0, 0.0], "Cooling water in"), n("CWR", "2", [d.l * 0.26, yw, zt + 0.9], [0.0, -1.0, 0.0], "Cooling water out")],
+                     vec![("Flow", "600 l/min"), ("Reservoir", "6 m³"), ("Pumps", "Main and standby, motor driven"), ("Coolers and filters", "Twin, with transfer valves")])
+                }
+                "seal_gas" => {
+                    let d = Dims { l: 2.0, w: 1.0, h: 2.2, ..Dims::default() };
+                    (d.clone(), vec![n("SGS", "1", [-(d.l / 2.0 + 0.2), -0.25, zt + 0.5], [-1.0, 0.0, 0.0], "Seal gas supply"), n("SGO", "1", [d.l / 2.0 + 0.2, -0.25, zt + 1.5], [1.0, 0.0, 0.0], "To the seals"),
+                        n("V", "1", [0.0, 0.0, d.h + 0.25], [0.0, 0.0, 1.0], "Vent to flare")],
+                     vec![("Seals", "Tandem dry gas seals"), ("Filters", "Twin, 3 µm"), ("Supply", "Process gas, with booster")])
+                }
+                "dosing" => {
+                    let d = Dims { l: 3.0, w: 2.0, h: 2.2, ..Dims::default() };
+                    let (xt, rt) = (-d.l * 0.25, (d.w * 0.35).min(0.7));
+                    (d.clone(), vec![n("F", "2", [xt + rt * 0.5, 0.0, d.h - 0.4 + rt * 0.25 + 0.2], [0.0, 0.0, 1.0], "Chemical fill"), n("D", "1/2", [d.l / 2.0 + 0.2, 0.0, zt + 0.4], [1.0, 0.0, 0.0], "Injection")],
+                     vec![("Chemical", "Corrosion inhibitor"), ("Tank", "1.5 m³"), ("Pumps", "Two metering, 25 l/h")])
+                }
+                "inst_air" => {
+                    let d = Dims { l: 6.0, w: 2.5, h: 2.5, ..Dims::default() };
+                    (d.clone(), vec![n("IA", "2", [d.l * 0.32 + 0.75, 0.0, zt + 1.0], [1.0, 0.0, 0.0], "Instrument air"), n("CD", "1", [d.l * 0.32, -(0.75), zt + 0.4], [0.0, -1.0, 0.0], "Condensate drain")],
+                     vec![("Flow", "600 Nm³/h"), ("Pressure", "8 bar"), ("Dew point", "-40 °C"), ("Compressor", "Oil-free screw, two off")])
+                }
+                "nitrogen" => {
+                    let d = Dims { l: 5.0, w: 2.4, h: 3.0, ..Dims::default() };
+                    (d.clone(), vec![n("AIR", "2", [-(d.l / 2.0 + 0.2), 0.0, zt + 0.6], [-1.0, 0.0, 0.0], "Air in"), n("N2", "2", [d.l * 0.25 + 0.8, 0.0, zt + 1.2], [1.0, 0.0, 0.0], "Nitrogen out"),
+                        n("V", "3", [-d.l * 0.25, 0.0, d.h + 0.2], [0.0, 0.0, 1.0], "Vent")],
+                     vec![("Flow", "200 Nm³/h"), ("Purity", "99.5 %"), ("Process", "Pressure swing adsorption, two towers")])
+                }
+                "fuel_gas" => {
+                    let d = Dims { l: 6.0, w: 2.5, h: 3.0, ..Dims::default() };
+                    let zh = zt + 0.8;
+                    (d.clone(), vec![n("FGI", "6", [-d.l * 0.3 - 0.75, 0.0, zt + 1.5], [-1.0, 0.0, 0.0], "Fuel gas in"), n("FGO", "6", [d.l / 2.0 + 0.2, 0.0, zh], [1.0, 0.0, 0.0], "Fuel gas out"),
+                        n("CD", "2", [-d.l * 0.3, -0.75, zt + 0.4], [0.0, -1.0, 0.0], "Liquid drain"), n("HMS", "3", [d.l * 0.2, 0.0, zh + 0.55], [0.0, 0.0, 1.0], "Heating medium in"), n("HMR", "3", [d.l * 0.38, 0.0, zh + 0.55], [0.0, 0.0, 1.0], "Heating medium out")],
+                     vec![("Flow", "20 000 Sm³/h"), ("Steps", "Knock-out drum, filter-coalescers, superheater"), ("Outlet", "25 bar, 20 °C above dew point")])
+                }
+                _ => {
+                    let d = Dims { l: 8.0, w: 2.5, h: 2.0, ..Dims::default() };
+                    let (xh, zh) = (d.l / 2.0 - 0.6, zt + 0.8);
+                    (d.clone(), vec![n("IN", "8", [-xh, -(d.w * 0.4 + 0.25), zh], [0.0, -1.0, 0.0], "Inlet"), n("OUT", "8", [xh, d.w * 0.4 + 0.25, zh], [0.0, 1.0, 0.0], "Outlet")],
+                     vec![("Meter runs", "Two, duty and standby"), ("Meters", "Ultrasonic"), ("Flow", "300 000 Sm³/h")])
+                }
+            };
+            e.dims = d;
+            e.nozzles = noz;
+            let name = variants(EquipKind::Package).iter().find(|x| x.0 == v).map(|x| x.1).unwrap_or("");
+            e.data = std::iter::once(("Type".to_string(), name.to_string())).chain(dat.iter().map(|(a, b)| (a.to_string(), b.to_string()))).collect();
         }
         (EquipKind::VerticalPump, v) => {
             let can = matches!(v, "VS6" | "VS7");
@@ -502,6 +559,142 @@ fn guard(v: &mut Vec<Shape>, xa: f64, xb: f64, z: f64, rg: f64) {
     let ax = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     v.push(Shape::tube([xa, 0.0, z], [xb, 0.0, z], rg));
     v.push(Shape::Cuboid { centre: [(xa + xb) / 2.0, 0.0, z - rg / 2.0], axes: ax, half: [(xb - xa) / 2.0, rg, rg / 2.0] });
+}
+
+/// A vertical vessel on the skid deck: shell from `z0` to `z1`, heads both ends.
+fn upright(v: &mut Vec<Shape>, x: f64, y: f64, z0: f64, z1: f64, r: f64) {
+    v.push(Shape::tube([x, y, z0 + r * 0.25], [x, y, z1], r));
+    v.push(Shape::Head { base: [x, y, z1], dir: [0.0, 0.0, 1.0], r, depth: r * 0.5 });
+    v.push(Shape::Head { base: [x, y, z0 + r * 0.25], dir: [0.0, 0.0, -1.0], r, depth: r * 0.25 });
+}
+
+/// What a package's skid carries (0.4.9), on its deck at 0.22 m, by type.
+fn skid(v: &mut Vec<Shape>, d: &Dims, vr: &str) {
+    let ax = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let bx = |c: P3, h: P3| Shape::Cuboid { centre: c, axes: ax, half: h };
+    let tx = |x0: f64, x1: f64, y: f64, z: f64, r: f64| Shape::tube([x0, y, z], [x1, y, z], r);
+    let tz = |x: f64, y: f64, z0: f64, z1: f64, r: f64| Shape::tube([x, y, z0], [x, y, z1], r);
+    let zt = 0.22;
+    let (l, w, h) = (d.l, d.w, d.h);
+    match vr {
+        "lube_oil" => {
+            // The reservoir with its two pumps on top, twin coolers and twin filters, the headers
+            // and the control panel.
+            let (xr, top) = (-l * 0.2, zt + 1.2);
+            v.push(bx([xr, 0.0, (zt + top) / 2.0], [l * 0.28, w * 0.42, (top - zt) / 2.0]));
+            for x in [-l * 0.33, -l * 0.12] {
+                v.push(tz(x, 0.0, top, top + 0.1, 0.22));
+                v.push(tz(x, 0.0, top + 0.1, top + 0.75, 0.18));
+                v.push(Shape::Head { base: [x, 0.0, top + 0.75], dir: [0.0, 0.0, 1.0], r: 0.18, depth: 0.04 });
+            }
+            for sy in [-1.0, 1.0] {
+                v.push(tx(l * 0.02, l * 0.32, sy * w * 0.22, zt + 0.9, 0.2));
+                for x in [l * 0.06, l * 0.28] { v.push(bx([x, sy * w * 0.22, (zt + zt + 0.75) / 2.0], [0.06, 0.15, 0.375])); }
+                upright(v, l * 0.42, sy * w * 0.22, zt, zt + 1.0, 0.15);
+            }
+            v.push(tx(l * 0.35, l / 2.0, 0.0, zt + 0.5, 0.05));
+            v.push(tx(-l / 2.0, xr - l * 0.28, 0.0, zt + 1.0, 0.06));
+            v.push(bx([-l * 0.44, w * 0.32, zt + 0.95], [0.08, w * 0.15, 0.75]));
+        }
+        "seal_gas" => {
+            // A panel on two legs: the back plate with its gauges and controllers, twin filters in
+            // front, and the tubing.
+            for sx in [-1.0, 1.0] { v.push(bx([sx * l * 0.45, 0.05, (zt + h) / 2.0], [0.04, 0.04, (h - zt) / 2.0])); }
+            v.push(bx([0.0, 0.1, zt + 0.25 + (h - zt - 0.25) / 2.0], [l * 0.47, 0.015, (h - zt - 0.25) / 2.0]));
+            for k in 0..4 { v.push(bx([-l * 0.3 + k as f64 * l * 0.2, 0.05, h - 0.4], [0.07, 0.04, 0.07])); }
+            for sx in [-1.0, 1.0] { upright(v, sx * l * 0.25, -0.25, zt + 0.55, zt + 1.3, 0.1); }
+            v.push(tx(-l / 2.0, l * 0.25, -0.25, zt + 0.5, 0.025));
+            v.push(Shape::tube([-l * 0.25, -0.25, zt + 0.5], [-l * 0.25, -0.25, zt + 0.6], 0.025));
+            v.push(tx(-l * 0.25, l / 2.0, -0.25, zt + 1.5, 0.025));
+            v.push(tz(0.0, 0.0, h - 0.1, h + 0.05, 0.03));
+            v.push(bx([0.0, 0.05, h - 0.05], [0.08, 0.06, 0.05]));
+        }
+        "dosing" => {
+            // A bunded tray, the tank with its mixer, two metering pumps and the injection header.
+            let (xt, rt) = (-l * 0.25, (w * 0.35).min(0.7));
+            for sy in [-1.0, 1.0] { v.push(bx([0.0, sy * (w / 2.0 - 0.02), zt + 0.08], [l / 2.0, 0.02, 0.08])); }
+            for sx in [-1.0, 1.0] { v.push(bx([sx * (l / 2.0 - 0.02), 0.0, zt + 0.08], [0.02, w / 2.0, 0.08])); }
+            upright(v, xt, 0.0, zt, h - 0.4, rt);
+            v.push(tz(xt, 0.0, h - 0.4 + rt * 0.5, h - 0.4 + rt * 0.5 + 0.35, 0.1));
+            for sy in [-1.0, 1.0] {
+                let y = sy * w * 0.22;
+                v.push(bx([l * 0.2, y, zt + 0.3], [0.2, 0.12, 0.15]));
+                v.push(Shape::tube([l * 0.2 - 0.2, y, zt + 0.35], [l * 0.2 - 0.3, y, zt + 0.35], 0.08));
+                v.push(Shape::tube([l * 0.2 + 0.2, y, zt + 0.3], [l * 0.2 + 0.45, y, zt + 0.3], 0.09));
+                v.push(Shape::tube([l * 0.3, y, zt + 0.4], [l * 0.3, 0.0, zt + 0.4], 0.02));
+            }
+            v.push(tx(xt + rt, l * 0.2 - 0.3, 0.0, zt + 0.35, 0.03));
+            v.push(tx(l * 0.3, l / 2.0, 0.0, zt + 0.4, 0.02));
+        }
+        "inst_air" => {
+            // The compressor in its enclosure, the aftercooler, two dryer towers and the receiver.
+            v.push(bx([-l * 0.25, 0.0, zt + (h - zt) * 0.425], [l * 0.2, w * 0.4, (h - zt) * 0.425]));
+            v.push(bx([-l * 0.25, w * 0.4 + 0.02, zt + (h - zt) * 0.5], [l * 0.12, 0.02, (h - zt) * 0.25]));
+            v.push(tx(-l * 0.02, l * 0.04, 0.0, zt + 0.8, 0.12));
+            for sy in [-1.0, 1.0] { upright(v, l * 0.1, sy * 0.4, zt, h - 0.3, 0.25); }
+            v.push(tx(-l * 0.05, l * 0.1, 0.0, zt + 0.8, 0.05));
+            v.push(Shape::tube([l * 0.1, -0.4, h - 0.1], [l * 0.1, 0.4, h - 0.1], 0.04));
+            v.push(tx(l * 0.1, l * 0.32, 0.0, h - 0.1, 0.04));
+            upright(v, l * 0.32, 0.0, zt, h, 0.5);
+            v.push(tx(l * 0.32 + 0.45, l * 0.32 + 0.55, 0.0, zt + 1.0, 0.06));
+            v.push(Shape::tube([l * 0.32, -0.45, zt + 0.4], [l * 0.32, -0.55, zt + 0.4], 0.04));
+        }
+        "nitrogen" => {
+            // Air filters, two adsorber towers, the buffer vessel and the analyser panel.
+            for k in 0..2 { upright(v, -l * 0.42 + k as f64 * 0.35, w * 0.3, zt, zt + 1.0, 0.12); }
+            v.push(tx(-l / 2.0, -l * 0.25, 0.0, zt + 0.6, 0.05));
+            for sy in [-1.0, 1.0] { upright(v, -l * 0.25, sy * 0.45, zt, h - 0.3, 0.35); }
+            v.push(Shape::tube([-l * 0.25, -0.45, h - 0.2], [-l * 0.25, 0.45, h - 0.2], 0.05));
+            v.push(tz(-l * 0.25, 0.0, h - 0.2, h, 0.06));
+            v.push(tx(-l * 0.25, l * 0.25, 0.0, zt + 1.2, 0.04));
+            upright(v, l * 0.25, 0.0, zt, h - 0.5, 0.55);
+            v.push(tx(l * 0.25 + 0.5, l * 0.25 + 0.6, 0.0, zt + 1.2, 0.06));
+            v.push(bx([l * 0.05, -w * 0.32, zt + 0.9], [0.3, 0.12, 0.7]));
+        }
+        "fuel_gas" => {
+            // The knock-out drum, twin filter-coalescers and the superheater, piped in series.
+            let zh = zt + 0.8;
+            upright(v, -l * 0.3, 0.0, zt, h - 0.3, 0.5);
+            v.push(tx(-l * 0.3 - 0.55, -l * 0.3 - 0.45, 0.0, zt + 1.5, 0.09));
+            v.push(Shape::tube([-l * 0.3, -0.45, zt + 0.4], [-l * 0.3, -0.55, zt + 0.4], 0.04));
+            for sy in [-1.0, 1.0] { upright(v, -l * 0.05, sy * 0.45, zt + 0.3, h - 0.8, 0.25); }
+            for sy in [-1.0, 1.0] { v.push(bx([-l * 0.05, sy * 0.45, zt + 0.15], [0.12, 0.12, 0.15])); }
+            v.push(tx(-l * 0.3, -l * 0.05, 0.0, h - 0.6, 0.07));
+            v.push(Shape::tube([-l * 0.05, -0.45, h - 0.6], [-l * 0.05, 0.45, h - 0.6], 0.07));
+            v.push(Shape::tube([-l * 0.05, 0.0, zh], [l * 0.1, 0.0, zh], 0.07));
+            v.push(tx(l * 0.1, l * 0.45, 0.0, zh, 0.3));
+            v.push(Shape::Head { base: [l * 0.45, 0.0, zh], dir: [1.0, 0.0, 0.0], r: 0.3, depth: 0.12 });
+            for x in [l * 0.15, l * 0.4] { v.push(bx([x, 0.0, (zt + zh - 0.2) / 2.0], [0.06, 0.25, ((zh - 0.2 - zt) / 2.0).max(0.02)])); }
+            for x in [l * 0.2, l * 0.38] { v.push(tz(x, 0.0, zh + 0.25, zh + 0.4, 0.05)); }
+            v.push(tx(l * 0.45, l / 2.0, 0.0, zh, 0.09));
+        }
+        "metering" => {
+            // Inlet and outlet headers across the skid, two meter runs between them, each with its
+            // valves, flow conditioner and meter; the analyser cabinet.
+            let (xh, zh) = (l / 2.0 - 0.6, zt + 0.8);
+            for sx in [-1.0, 1.0] {
+                v.push(Shape::tube([sx * xh, -w * 0.4 - 0.05, zh], [sx * xh, w * 0.4 + 0.05, zh], 0.2));
+                v.push(bx([sx * xh, 0.0, (zt + zh - 0.2) / 2.0], [0.1, 0.1, ((zh - 0.2 - zt) / 2.0).max(0.02)]));
+            }
+            v.push(Shape::tube([-xh, -w * 0.4 - 0.05, zh], [-xh, -w * 0.4 - 0.12, zh], 0.1));
+            v.push(Shape::tube([xh, w * 0.4 + 0.05, zh], [xh, w * 0.4 + 0.12, zh], 0.1));
+            for sy in [-1.0, 1.0] {
+                let y = sy * w * 0.22;
+                v.push(tx(-xh, xh, y, zh, 0.11));
+                for x in [-xh + 0.5, xh - 0.5] { v.push(bx([x, y, zh + 0.1], [0.12, 0.16, 0.2])); v.push(tz(x, y, zh + 0.3, zh + 0.6, 0.03)); }
+                v.push(tx(-l * 0.18, -l * 0.12, y, zh, 0.15));
+                v.push(tx(l * 0.02, l * 0.12, y, zh, 0.17));
+                v.push(bx([l * 0.07, y, zh + 0.25], [0.08, 0.08, 0.08]));
+                for x in [-l * 0.25, l * 0.25] { v.push(bx([x, y, (zt + zh - 0.11) / 2.0], [0.05, 0.08, ((zh - 0.11 - zt) / 2.0).max(0.02)])); }
+            }
+            v.push(bx([-l * 0.3, -w * 0.42, zt + 0.8], [0.4, 0.12, 0.8]));
+        }
+        _ => {
+            // A general package: the equipment enclosure and a control panel.
+            v.push(bx([-l * 0.08, 0.0, zt + (h - zt) / 2.0], [l * 0.34, w * 0.42, (h - zt) / 2.0]));
+            v.push(bx([l * 0.38, 0.0, zt + (h * 0.75 - zt) / 2.0], [0.1, w * 0.25, (h * 0.75 - zt) / 2.0]));
+        }
+    }
 }
 
 /// The body of an item (in its own axes): shapes, without nozzles. Drawn as built (0.3.3): skirts
@@ -1015,12 +1208,11 @@ fn body(e: &Equipment) -> Vec<Shape> {
             if let Some((g, xg, zg)) = &t.gb { for s in body(g) { v.push(place(&s, [*xg, 0.0, *zg], 180.0)); } }
         }
         EquipKind::Package => {
-            // Skid of two main beams and cross members, the equipment enclosure, a control panel.
+            // Skid of two main beams and cross members, and its deck; then what the type carries.
             for sy in [-1.0, 1.0] { v.push(bx([0.0, sy * (d.w / 2.0 - 0.1), 0.1], [d.l / 2.0, 0.1, 0.1])); }
             for k in 0..5 { let xk = -d.l / 2.0 + 0.05 + (d.l - 0.1) * k as f64 / 4.0; v.push(bx([xk, 0.0, 0.08], [0.05, d.w / 2.0 - 0.2, 0.08])); }
             v.push(bx([0.0, 0.0, 0.21], [d.l / 2.0, d.w / 2.0, 0.01]));
-            v.push(bx([-d.l * 0.08, 0.0, 0.22 + (d.h - 0.22) / 2.0], [d.l * 0.34, d.w * 0.42, (d.h - 0.22) / 2.0]));
-            v.push(bx([d.l * 0.38, 0.0, 0.22 + (d.h * 0.75 - 0.22) / 2.0], [0.1, d.w * 0.25, (d.h * 0.75 - 0.22) / 2.0]));
+            skid(&mut v, d, variant(e));
         }
     }
     v

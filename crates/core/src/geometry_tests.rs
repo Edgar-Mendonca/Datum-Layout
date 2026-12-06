@@ -1059,13 +1059,15 @@ fn a_pump_changes_its_api_610_type_and_its_lines_follow() {
 fn compressors_drivers_gearboxes_and_pd_pumps_change_type_on_their_card() {
     let cat = Catalogue::builtin();
     let mut d = Doc::new(Project::new());
-    for (k, v, line) in [(EquipKind::Compressor, "geared", ("Type", "Integrally geared, four stages")), (EquipKind::RecipCompressor, "6", ("Throws", "6")), (EquipKind::Driver, "steam_turbine", ("Type", "Steam turbine, back pressure")), (EquipKind::Gearbox, "epicyclic", ("Type", "Epicyclic")), (EquipKind::PdPump, "metering", ("Type", "Metering, diaphragm (API 675)"))] {
+    for (k, v, line) in [(EquipKind::Compressor, "geared", ("Type", "Integrally geared, four stages")), (EquipKind::RecipCompressor, "6", ("Throws", "6")), (EquipKind::Driver, "steam_turbine", ("Type", "Steam turbine, back pressure")), (EquipKind::Gearbox, "epicyclic", ("Type", "Epicyclic")), (EquipKind::PdPump, "metering", ("Type", "Metering, diaphragm (API 675)")), (EquipKind::Package, "lube_oil", ("Type", "Lube oil console (API 614)")), (EquipKind::Package, "metering", ("Type", "Metering skid"))] {
         let id = d.apply(Op::AddEquipment { kind: k, pos: [0.0, 0.0, 0.0] }, &cat).unwrap()[0];
         d.apply(Op::SetVariant { equip: id, variant: v.into() }, &cat).unwrap();
         let e = d.p.equip(id).unwrap();
         assert_eq!(crate::equipment::variant(e), v);
         assert!(e.data.iter().any(|x| x.0 == line.0 && x.1 == line.1), "{k:?}: {:?}", e.data);
         assert!(!e.data.iter().any(|x| x.0 == "API 610 type"), "{k:?}");
+        // (0.4.9) A skid's connections are its type's own: the general package's N1 and N2 go.
+        if k == EquipKind::Package { assert!(!e.nozzles.iter().any(|n| n.tag == "N1") && e.nozzles.len() >= 2, "{v}"); }
         d.apply(Op::Delete { ids: vec![id] }, &cat).unwrap();
     }
 }

@@ -622,6 +622,14 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   check("a machinery train becomes a gas turbine train from its card", trainA.variant === "gt_gb_comp" && ["S", "D", "FG", "LO"].every(t => trainA.nozzles.some(n => n.tag === t)) && !trainA.nozzles.some(n => n.tag === "CWS"), trainA.nozzles.map(n => n.tag).join(","));
   if (shots) { await p.keyboard.press("Escape"); await shot("train-gt"); }
   await p.keyboard.press("Escape"); await settle(150);
+  // (0.4.9) A package becomes a lube oil console, with its supply and return.
+  const pkgE = st.p.equipment.find(e => e.kind === "package");
+  await p.click(`.tree .ti[data-id="${pkgE.id}"]`); await settle(300);
+  await p.click('.insp .itabs button:has-text("General")'); await settle(200);
+  await p.selectOption(".insp select.eqvariant", "lube_oil"); await settle(700);
+  const pkgA = (await state()).p.equipment.find(e => e.id === pkgE.id);
+  check("a package becomes a lube oil console from its card", pkgA.variant === "lube_oil" && ["LOS", "LOR", "CWS"].every(t => pkgA.nozzles.some(n => n.tag === t)), pkgA.nozzles.map(n => n.tag).join(","));
+  await p.keyboard.press("Escape"); await settle(150);
 
   // 8g. Steel (0.3.0): two columns, a beam between their tops, a brace; the card changes a section.
   await open(null); await settle(300);
