@@ -110,10 +110,14 @@ pub enum EquipKind {
     /// A machinery train (0.4.8): a driver, a gearbox if it has one, and the driven machine on one
     /// baseplate, lined up on the shaft.
     Train,
+    /// A packaged water chiller (0.4.10): evaporator and condenser shells, compressor on top.
+    Chiller,
+    /// A cooling tower (0.4.10): basin, casing with louvres, a fan stack for each cell.
+    CoolingTower,
 }
 
 impl EquipKind {
-    pub const ALL: [EquipKind; 22] = [EquipKind::VerticalVessel, EquipKind::HorizontalDrum, EquipKind::Tank, EquipKind::Column, EquipKind::Pump, EquipKind::Exchanger, EquipKind::Sphere, EquipKind::Filter, EquipKind::Agitated, EquipKind::Heater, EquipKind::InlinePump, EquipKind::Compressor, EquipKind::RecipCompressor, EquipKind::Kettle, EquipKind::PlateHx, EquipKind::AirCooler, EquipKind::Package, EquipKind::VerticalPump, EquipKind::Driver, EquipKind::Gearbox, EquipKind::PdPump, EquipKind::Train];
+    pub const ALL: [EquipKind; 24] = [EquipKind::VerticalVessel, EquipKind::HorizontalDrum, EquipKind::Tank, EquipKind::Column, EquipKind::Pump, EquipKind::Exchanger, EquipKind::Sphere, EquipKind::Filter, EquipKind::Agitated, EquipKind::Heater, EquipKind::InlinePump, EquipKind::Compressor, EquipKind::RecipCompressor, EquipKind::Kettle, EquipKind::PlateHx, EquipKind::AirCooler, EquipKind::Package, EquipKind::VerticalPump, EquipKind::Driver, EquipKind::Gearbox, EquipKind::PdPump, EquipKind::Train, EquipKind::Chiller, EquipKind::CoolingTower];
     pub fn name(self) -> &'static str {
         match self {
             EquipKind::VerticalVessel => "Vertical vessel",
@@ -138,6 +142,8 @@ impl EquipKind {
             EquipKind::Gearbox => "Gearbox",
             EquipKind::PdPump => "Positive-displacement pump",
             EquipKind::Train => "Machinery train",
+            EquipKind::Chiller => "Chiller",
+            EquipKind::CoolingTower => "Cooling tower",
         }
     }
     /// The DEXPI class name.
@@ -165,6 +171,8 @@ impl EquipKind {
             EquipKind::Gearbox => "Gearbox",
             EquipKind::PdPump => "ReciprocatingPump",
             EquipKind::Train => "CustomEquipment",
+            EquipKind::Chiller => "CustomEquipment",
+            EquipKind::CoolingTower => "CustomEquipment",
         }
     }
     pub fn prefix(self) -> &'static str {
@@ -190,6 +198,8 @@ impl EquipKind {
             EquipKind::Gearbox => "GB",
             EquipKind::PdPump => "P",
             EquipKind::Train => "K",
+            EquipKind::Chiller => "CH",
+            EquipKind::CoolingTower => "CT",
         }
     }
 }

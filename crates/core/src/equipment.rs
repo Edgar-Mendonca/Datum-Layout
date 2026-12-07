@@ -31,6 +31,8 @@ pub fn fields(k: EquipKind) -> Vec<(&'static str, &'static str)> {
         EquipKind::Driver => vec![("d", "Body diameter (a gas turbine: exhaust stack)"), ("l", "Length"), ("h", "Shaft centreline above base"), ("w", "Base width")],
         EquipKind::Gearbox => vec![("l", "Length"), ("w", "Width"), ("h", "Input shaft centreline above base"), ("d", "Output shaft offset above input")],
         EquipKind::PdPump => vec![("l", "Baseplate length"), ("w", "Baseplate width"), ("h", "Shaft centreline above base"), ("d", "Pump end size"), ("d2", "Motor diameter"), ("l2", "Motor length")],
+        EquipKind::Chiller => vec![("l", "Shell length"), ("w", "Width"), ("h", "Height"), ("d", "Shell diameter")],
+        EquipKind::CoolingTower => vec![("l", "Cell length"), ("w", "Cell width"), ("h", "Fan deck height"), ("d", "Fan stack diameter")],
         EquipKind::Train => vec![("d", "Driven casing diameter"), ("l", "Driven casing length"), ("w", "Baseplate width")],
         EquipKind::VerticalPump => vec![("d", "Bowl diameter"), ("h", "Discharge centreline above base"), ("elev", "Setting depth below base"), ("w", "Discharge head width"), ("d2", "Motor diameter"), ("l2", "Motor length")],
     }
@@ -64,6 +66,11 @@ pub fn variants(k: EquipKind) -> Vec<(&'static str, &'static str)> {
             ("plunger", "Plunger, reciprocating (API 674)"), ("screw", "Screw, twin rotor (API 676)"),
             ("gear", "Gear (API 676)"), ("metering", "Metering, diaphragm (API 675)"),
         ],
+        EquipKind::HorizontalDrum => vec![("drum", "Process drum"), ("receiver", "Refrigerant receiver")],
+        EquipKind::Exchanger => vec![("shell_tube", "Shell and tube"), ("hairpin", "Hairpin, multitube"), ("double_pipe", "Double pipe")],
+        EquipKind::PlateHx => vec![("gasketed", "Gasketed plate and frame"), ("plate_fin", "Plate-fin, brazed aluminium")],
+        EquipKind::Chiller => vec![("centrifugal", "Centrifugal chiller"), ("screw", "Screw chiller")],
+        EquipKind::CoolingTower => vec![("1", "One cell, induced draught"), ("2", "Two cells, induced draught"), ("3", "Three cells, induced draught"), ("4", "Four cells, induced draught")],
         EquipKind::Package => vec![
             ("general", "General package, enclosed"), ("lube_oil", "Lube oil console (API 614)"), ("seal_gas", "Seal gas panel (API 692)"),
             ("dosing", "Chemical dosing skid"), ("inst_air", "Instrument air package"), ("nitrogen", "Nitrogen generator (PSA)"),
@@ -217,6 +224,53 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
                 ("Driven".into(), if pump { "Barrel pump, multistage (BB5)" } else { "Centrifugal compressor" }.into()),
                 ("Power".into(), match v { "gt_gb_comp" => "25 MW", "motor_comp" | "motor_gb_comp" => "8 MW", "st_comp" => "2.5 MW", _ => "2 MW" }.into())];
         }
+        (EquipKind::HorizontalDrum, "receiver") => {
+            let d = Dims { d: 1.0, l: 3.5, elev: 1.2, ..Dims::default() };
+            let (top, bot) = (d.elev + d.d / 2.0 + 0.2, d.elev - d.d / 2.0 - 0.2);
+            e.nozzles = vec![n("N1", "3", [-d.l / 2.0 + 0.5, 0.0, top], [0.0, 0.0, 1.0], "Liquid in"), n("N2", "2", [d.l / 2.0 - 0.5, 0.0, bot], [0.0, 0.0, -1.0], "Liquid out"),
+                n("N3", "1", [-0.4, 0.0, top], [0.0, 0.0, 1.0], "Equaliser"), n("PSV", "1", [0.4, 0.0, top], [0.0, 0.0, 1.0], "Relief valves")];
+            e.data = data(&[("Type", "Refrigerant receiver"), ("Refrigerant", "Ammonia (R-717)"), ("Volume", "2.5 m³"), ("Design pressure", "21 bar")]);
+            e.dims = d;
+        }
+        (EquipKind::Exchanger, "hairpin" | "double_pipe") => {
+            let dp = variant == "double_pipe";
+            let d = if dp { Dims { d: 0.17, l: 6.0, l2: 0.3, elev: 0.7, ..Dims::default() } } else { Dims { d: 0.4, l: 6.0, l2: 0.6, elev: 0.9, ..Dims::default() } };
+            let (z1, z2) = hairpin_legs(&d);
+            let r = d.d / 2.0;
+            let x0 = -d.l / 2.0;
+            let (s, t) = if dp { ("2", "1-1/2") } else { ("6", "4") };
+            e.nozzles = vec![n("N1", s, [x0 + 0.4, 0.0, z2 + r + 0.2], [0.0, 0.0, 1.0], "Shell in"), n("N2", s, [x0 + 0.4, 0.0, z1 - r - 0.2], [0.0, 0.0, -1.0], "Shell out"),
+                n("N3", t, [x0 - 0.45, 0.0, z2], [-1.0, 0.0, 0.0], "Tube in"), n("N4", t, [x0 - 0.45, 0.0, z1], [-1.0, 0.0, 0.0], "Tube out")];
+            e.data = data(&[("Type", if dp { "Double pipe" } else { "Hairpin, multitube" }), ("Duty", if dp { "60 kW" } else { "400 kW" }), ("Area", if dp { "3 m²" } else { "25 m²" }), ("Shell side design", "40 bar, 250 °C")]);
+            e.dims = d;
+        }
+        (EquipKind::PlateHx, "plate_fin") => {
+            let d = Dims { l: 1.2, w: 1.1, h: 4.5, ..Dims::default() };
+            let (xh, zb, zt, yn) = plate_fin_headers(&d);
+            e.nozzles = vec![n("N1", "6", [-xh, yn, zt], [0.0, 1.0, 0.0], "Hot in"), n("N2", "6", [-xh, -yn, zb], [0.0, -1.0, 0.0], "Hot out"),
+                n("N3", "6", [xh, -yn, zb], [0.0, -1.0, 0.0], "Cold in"), n("N4", "6", [xh, yn, zt], [0.0, 1.0, 0.0], "Cold out")];
+            e.data = data(&[("Type", "Plate-fin, brazed aluminium"), ("Streams", "2"), ("Duty", "5 MW"), ("Design", "60 bar, 65 °C to -195 °C")]);
+            e.dims = d;
+        }
+        (EquipKind::Chiller, v) => {
+            let d = Dims { l: 4.5, w: 1.8, h: 2.4, d: 0.7, ..Dims::default() };
+            let r = d.d / 2.0;
+            let (xw, zc) = (-(d.l * 0.45 + 0.12 + 0.25), 0.3 + r);
+            e.nozzles = vec![n("CHR", "6", [xw, -d.w * 0.22, zc + r * 0.45], [-1.0, 0.0, 0.0], "Chilled water return"), n("CHS", "6", [xw, -d.w * 0.22, zc - r * 0.35], [-1.0, 0.0, 0.0], "Chilled water supply"),
+                n("CWS", "8", [xw, d.w * 0.22, zc - r * 0.35], [-1.0, 0.0, 0.0], "Cooling water in"), n("CWR", "8", [xw, d.w * 0.22, zc + r * 0.45], [-1.0, 0.0, 0.0], "Cooling water out")];
+            e.data = data(&[("Type", if v == "screw" { "Screw chiller" } else { "Centrifugal chiller" }), ("Capacity", if v == "screw" { "800 kW" } else { "2 000 kW" }), ("Chilled water", "12 °C in, 7 °C out"), ("Refrigerant", "R-1234ze")]);
+            e.dims = d;
+        }
+        (EquipKind::CoolingTower, v) => {
+            let cells: f64 = v.parse().unwrap_or(1.0);
+            let d = Dims { l: 6.0, w: 6.0, h: 6.0, d: 4.5, ..Dims::default() };
+            let xe = cells * d.l / 2.0;
+            e.nozzles = vec![n("HW", "20", [-(xe + 0.6), 0.0, 1.0], [0.0, 0.0, -1.0], "Hot water in"), n("CW", "24", [xe + 0.2 + 0.25, 0.0, 0.5], [1.0, 0.0, 0.0], "Cold water out"),
+                n("MU", "3", [xe * 0.5, -(d.w / 2.0 + 0.2 + 0.25), 0.7], [0.0, -1.0, 0.0], "Make-up water"), n("BD", "2", [-xe * 0.5, -(d.w / 2.0 + 0.2 + 0.25), 0.5], [0.0, -1.0, 0.0], "Blowdown")];
+            let name = variants(EquipKind::CoolingTower).iter().find(|x| x.0 == v).map(|x| x.1).unwrap_or("");
+            e.data = vec![("Type".into(), name.into()), ("Duty".into(), format!("{} MW", 12.0 * cells)), ("Water".into(), "38 °C in, 28 °C out".into()), ("Fans".into(), format!("{} × 110 kW", cells))];
+            e.dims = d;
+        }
         (EquipKind::Package, v) if v != "general" => {
             let zt = 0.22;
             let (d, noz, dat): (Dims, Vec<Nozzle>, Vec<(&str, &str)>) = match v {
@@ -281,6 +335,16 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
         _ => {}
     }
     e
+}
+
+/// A hairpin's two legs: the lower and upper centrelines.
+fn hairpin_legs(d: &Dims) -> (f64, f64) { (d.elev, d.elev + d.d * 1.8 + 0.1) }
+
+/// A plate-fin core's headers: across its width on each end face, near the top and the bottom;
+/// their x, their heights, and where their nozzles face out.
+fn plate_fin_headers(d: &Dims) -> (f64, f64, f64, f64) {
+    let zb = 0.6;
+    (d.l / 2.0 + 0.1, zb + 0.35, zb + d.h - 0.35, d.w * 0.4 + 0.2)
 }
 
 /// A gearbox's lube oil connections: in on top of one side, the drain low on the other.
@@ -484,7 +548,7 @@ fn new_plain(kind: EquipKind, tag: &str) -> Equipment {
             (d.clone(), vec![n("N1", "8", [-xh, 0.0, d.h + 0.45 + 0.2], [0.0, 0.0, 1.0], "Inlet"), n("N2", "6", [xh, 0.0, d.h - 0.15 - 0.2], [0.0, 0.0, -1.0], "Outlet")],
              vec![("Duty", "3 MW"), ("Fans", "2, 22 kW each"), ("Design", "20 bar, 180 °C")])
         }
-        EquipKind::VerticalPump | EquipKind::Driver | EquipKind::Gearbox | EquipKind::PdPump | EquipKind::Train => {
+        EquipKind::VerticalPump | EquipKind::Driver | EquipKind::Gearbox | EquipKind::PdPump | EquipKind::Train | EquipKind::Chiller | EquipKind::CoolingTower => {
             // Filled in by `new_variant` (its first variant).
             (Dims::default(), vec![], vec![])
         }
@@ -722,6 +786,16 @@ fn body(e: &Equipment) -> Vec<Shape> {
             // A lifting lug each side of the top head.
             for sx in [-1.0, 1.0] { v.push(bx([0.0, sx * r * 0.55, d.elev + d.h + d.d * 0.2], [0.03, 0.06, 0.1])); }
         }
+        EquipKind::HorizontalDrum if variant(e) == "receiver" => {
+            // A receiver: the drum, its saddles, and the level gauge on its side.
+            v.push(tx(-d.l / 2.0, d.l / 2.0, d.elev, r));
+            for sx in [-1.0, 1.0] { v.push(Shape::Head { base: [sx * d.l / 2.0, 0.0, d.elev], dir: [sx, 0.0, 0.0], r, depth: d.d / 4.0 }); }
+            saddle(&mut v, -d.l * 0.3, d.elev, r);
+            saddle(&mut v, d.l * 0.3, d.elev, r);
+            let yg = r + 0.15;
+            v.push(Shape::tube([d.l * 0.1, yg, d.elev - r * 0.6], [d.l * 0.1, yg, d.elev + r * 0.6], 0.035));
+            for zz in [d.elev - r * 0.5, d.elev + r * 0.5] { v.push(Shape::tube([d.l * 0.1, r * 0.8, zz], [d.l * 0.1, yg, zz], 0.02)); }
+        }
         EquipKind::HorizontalDrum => {
             v.push(tx(-d.l / 2.0, d.l / 2.0, d.elev, r));
             v.push(Shape::Head { base: [d.l / 2.0, 0.0, d.elev], dir: x, r, depth: d.d / 4.0 });
@@ -812,6 +886,31 @@ fn body(e: &Equipment) -> Vec<Shape> {
             v.push(bx([xb - 0.06, 0.0, (d.h - r * 0.4 + bt) / 2.0], [0.04, r * 0.55, ((d.h - r * 0.4 - bt) / 2.0).max(0.01)]));
             guard(&mut v, xb, xm, d.h, d.d * 0.2);
             motor(&mut v, xm, d.l2, d.h, d.d2 / 2.0, bt);
+        }
+        EquipKind::Exchanger if matches!(variant(e), "hairpin" | "double_pipe") => {
+            // Two legs, one above the other, joined at the far end: a hairpin by its return
+            // bonnet, a double pipe by the inner pipe's U-bend. Closures and tube ends at the near
+            // end, and two support frames.
+            let dp = variant(e) == "double_pipe";
+            let (z1, z2) = hairpin_legs(d);
+            let x0 = -d.l / 2.0;
+            for zz in [z1, z2] {
+                v.push(tx(x0, d.l / 2.0, zz, r));
+                v.push(tx(x0 - 0.08, x0, zz, r * 1.3));
+                v.push(tx(x0 - 0.25, x0 - 0.08, zz, r * 0.55));
+            }
+            if dp {
+                for zz in [z1, z2] { v.push(tx(d.l / 2.0, d.l / 2.0 + 0.04, zz, r * 1.3)); }
+                let rb = (z2 - z1) / 2.0;
+                v.push(Shape::Torus { centre: [d.l / 2.0 + 0.04, 0.0, (z1 + z2) / 2.0], axis: [0.0, -1.0, 0.0], start: [0.0, 0.0, -rb], angle: std::f64::consts::PI, r: r * 0.5 });
+            } else {
+                v.push(bx([d.l / 2.0 + d.l2 / 2.0, 0.0, (z1 + z2) / 2.0], [d.l2 / 2.0, r * 1.1, (z2 - z1) / 2.0 + r * 1.1]));
+                v.push(bx([d.l / 2.0 + 0.03, 0.0, (z1 + z2) / 2.0], [0.03, r * 1.3, (z2 - z1) / 2.0 + r * 1.3]));
+            }
+            for xs in [-d.l * 0.3, d.l * 0.3] {
+                v.push(bx([xs, 0.0, (z2 + r) / 2.0], [0.05, r * 1.2 + 0.05, (z2 + r) / 2.0]));
+                v.push(bx([xs, 0.0, 0.01], [0.12, r * 1.2 + 0.1, 0.01]));
+            }
         }
         EquipKind::Exchanger => {
             v.push(tx(-d.l / 2.0, d.l / 2.0, d.elev, r));
@@ -1008,6 +1107,19 @@ fn body(e: &Equipment) -> Vec<Shape> {
             saddle(&mut v, -d.l * 0.3, ck, rk);
             saddle(&mut v, d.l * 0.25, d.elev, r);
         }
+        EquipKind::PlateHx if variant(e) == "plate_fin" => {
+            // The brazed core standing on its frame, a header across each end face near the top
+            // and the bottom, and the side bars.
+            let zb = 0.6;
+            v.push(bx([0.0, 0.0, zb + d.h / 2.0], [d.l / 2.0, d.w / 2.0, d.h / 2.0]));
+            for sx in [-1.0, 1.0] { for sy in [-1.0, 1.0] { v.push(bx([sx * (d.l / 2.0 - 0.08), sy * (d.w / 2.0 - 0.08), zb / 2.0], [0.08, 0.08, zb / 2.0])); } }
+            v.push(bx([0.0, 0.0, zb - 0.05], [d.l / 2.0 + 0.05, d.w / 2.0 + 0.05, 0.05]));
+            let (xh, zl, zu, _) = plate_fin_headers(d);
+            for sx in [-1.0, 1.0] {
+                for zz in [zl, zu] { v.push(Shape::tube([sx * xh, -d.w * 0.4, zz], [sx * xh, d.w * 0.4, zz], 0.15)); }
+                for sy in [-1.0, 1.0] { v.push(bx([sx * (d.l / 2.0 + 0.01), sy * (d.w / 2.0 - 0.03), zb + d.h / 2.0], [0.01, 0.03, d.h / 2.0])); }
+            }
+        }
         EquipKind::PlateHx => {
             // Fixed frame plate, the plate pack, pressure plate, guide bars, tie bolts and end post.
             v.push(bx([-d.l / 2.0 + 0.075, 0.0, d.h / 2.0], [0.075, d.w / 2.0, d.h / 2.0]));
@@ -1178,6 +1290,52 @@ fn body(e: &Equipment) -> Vec<Shape> {
                 }
                 if !matches!(vr, "VS4" | "VS5") { v.push(Shape::Frustum { a: [0.0, 0.0, deep + 0.3], b: [0.0, 0.0, deep], r1: r, r2: r * 1.4 }); }
             }
+        }
+        EquipKind::Chiller => {
+            // Base frame, evaporator and condenser side by side with their water boxes, the
+            // compressor and its motor on top, the control panel at the far end.
+            let zc = 0.3 + r;
+            let (x0, x1) = (-d.l * 0.45, d.l * 0.45);
+            v.push(bx([0.0, 0.0, 0.1], [d.l / 2.0, d.w / 2.0, 0.1]));
+            for sy in [-1.0, 1.0] {
+                let y = sy * d.w * 0.22;
+                v.push(Shape::tube([x0, y, zc], [x1, y, zc], r));
+                v.push(Shape::tube([x0 - 0.12, y, zc], [x0, y, zc], r * 1.05));
+                v.push(Shape::Head { base: [x1, y, zc], dir: x, r, depth: r * 0.3 });
+                for xs in [x0 + 0.3, x1 - 0.3] { v.push(bx([xs, y, (0.2 + zc) / 2.0], [0.06, r * 0.8, ((zc - 0.2) / 2.0).max(0.02)])); }
+            }
+            let zk = zc + r + 0.35;
+            if variant(e) == "screw" {
+                v.push(bx([-d.l * 0.1, 0.0, zk], [d.l * 0.18, 0.3, 0.3]));
+                v.push(Shape::tube([d.l * 0.08, 0.0, zk], [d.l * 0.3, 0.0, zk], 0.28));
+                v.push(bx([-d.l * 0.1, 0.0, zk - 0.3 - 0.05], [0.1, 0.2, 0.05]));
+            } else {
+                v.push(Shape::tube([-d.l * 0.2, 0.0, zk], [0.0, 0.0, zk], 0.38));
+                v.push(Shape::tube([0.0, 0.0, zk], [d.l * 0.25, 0.0, zk], 0.32));
+                v.push(Shape::Head { base: [d.l * 0.25, 0.0, zk], dir: x, r: 0.32, depth: 0.08 });
+                v.push(Shape::tube([-d.l * 0.1, 0.0, zk - 0.38], [-d.l * 0.1, 0.0, zc + r * 0.5], 0.15));
+            }
+            v.push(bx([x1 + 0.05, 0.0, (0.2 + d.h) / 2.0], [0.1, d.w * 0.3, ((d.h - 0.2) / 2.0).max(0.02)]));
+        }
+        EquipKind::CoolingTower => {
+            // The basin, the casing with its louvres, the fan deck and a fan stack each cell, the
+            // hot water riser into the distribution header.
+            let cells: usize = variant(e).parse().unwrap_or(1);
+            let xe = cells as f64 * d.l / 2.0;
+            v.push(bx([0.0, 0.0, 0.5], [xe + 0.2, d.w / 2.0 + 0.2, 0.5]));
+            v.push(bx([0.0, 0.0, 1.0 + (d.h - 1.0) / 2.0], [xe, d.w / 2.0, (d.h - 1.0) / 2.0]));
+            for sy in [-1.0, 1.0] {
+                for k in 0..4 { v.push(bx([0.0, sy * (d.w / 2.0 + 0.04), 1.2 + k as f64 * 0.45], [xe - 0.1, 0.04, 0.12])); }
+            }
+            v.push(bx([0.0, 0.0, d.h + 0.05], [xe + 0.05, d.w / 2.0 + 0.05, 0.05]));
+            for k in 0..cells {
+                let xk = -xe + d.l * (k as f64 + 0.5);
+                v.push(Shape::Frustum { a: [xk, 0.0, d.h + 0.1], b: [xk, 0.0, d.h + 2.2], r1: d.d / 2.0 * 1.08, r2: d.d / 2.0 });
+                v.push(Shape::tube([xk, 0.0, d.h + 2.2], [xk, 0.0, d.h + 2.3], d.d / 2.0 * 1.04));
+            }
+            v.push(Shape::tube([-(xe + 0.6), 0.0, 1.2], [-(xe + 0.6), 0.0, d.h - 0.4], 0.25));
+            v.push(Shape::tube([-(xe + 0.6), 0.0, d.h - 0.4], [-xe, 0.0, d.h - 0.4], 0.25));
+            for k in 0..cells { let xk = -xe + d.l * (k as f64 + 0.5); v.push(bx([xk, 0.0, 0.9], [0.4, 0.3, 0.12])); }
         }
         EquipKind::Train => {
             // The base frame; the driven casing on its pedestal with bearing housings each end;

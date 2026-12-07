@@ -1059,7 +1059,7 @@ fn a_pump_changes_its_api_610_type_and_its_lines_follow() {
 fn compressors_drivers_gearboxes_and_pd_pumps_change_type_on_their_card() {
     let cat = Catalogue::builtin();
     let mut d = Doc::new(Project::new());
-    for (k, v, line) in [(EquipKind::Compressor, "geared", ("Type", "Integrally geared, four stages")), (EquipKind::RecipCompressor, "6", ("Throws", "6")), (EquipKind::Driver, "steam_turbine", ("Type", "Steam turbine, back pressure")), (EquipKind::Gearbox, "epicyclic", ("Type", "Epicyclic")), (EquipKind::PdPump, "metering", ("Type", "Metering, diaphragm (API 675)")), (EquipKind::Package, "lube_oil", ("Type", "Lube oil console (API 614)")), (EquipKind::Package, "metering", ("Type", "Metering skid"))] {
+    for (k, v, line) in [(EquipKind::Compressor, "geared", ("Type", "Integrally geared, four stages")), (EquipKind::RecipCompressor, "6", ("Throws", "6")), (EquipKind::Driver, "steam_turbine", ("Type", "Steam turbine, back pressure")), (EquipKind::Gearbox, "epicyclic", ("Type", "Epicyclic")), (EquipKind::PdPump, "metering", ("Type", "Metering, diaphragm (API 675)")), (EquipKind::Package, "lube_oil", ("Type", "Lube oil console (API 614)")), (EquipKind::Package, "metering", ("Type", "Metering skid")), (EquipKind::Exchanger, "hairpin", ("Type", "Hairpin, multitube")), (EquipKind::PlateHx, "plate_fin", ("Type", "Plate-fin, brazed aluminium")), (EquipKind::HorizontalDrum, "receiver", ("Type", "Refrigerant receiver")), (EquipKind::Chiller, "screw", ("Type", "Screw chiller")), (EquipKind::CoolingTower, "3", ("Type", "Three cells, induced draught"))] {
         let id = d.apply(Op::AddEquipment { kind: k, pos: [0.0, 0.0, 0.0] }, &cat).unwrap()[0];
         d.apply(Op::SetVariant { equip: id, variant: v.into() }, &cat).unwrap();
         let e = d.p.equip(id).unwrap();
@@ -1101,4 +1101,21 @@ fn a_machinery_train_lines_up_its_shafts_and_changes_type_as_one_item() {
     assert!(has("S") && has("D") && has("FG") && has("LO") && has("LD") && !has("CWS"), "{:?}", e.nozzles.iter().map(|n| &n.tag).collect::<Vec<_>>());
     assert!(e.data.iter().any(|x| x.0 == "Type" && x.1.starts_with("Gas turbine")));
     assert!(d.p.lines.iter().any(|l| matches!(&l.from, End::Nozzle { equip, nozzle } if *equip == k && nozzle == "S")));
+}
+
+#[test]
+fn an_exchanger_becomes_a_hairpin_keeps_its_lines_and_goes_back() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(Project::new());
+    let x = d.apply(Op::AddEquipment { kind: EquipKind::Exchanger, pos: [0.0, 0.0, 0.0] }, &cat).unwrap()[0];
+    d.apply(Op::Route { from: RouteEnd::Nozzle { equip: x, nozzle: "N1".into() }, via: vec![], to: RouteEnd::Point { p: [-2.0, 4.0, 5.0] }, nps: None }, &cat).unwrap();
+    d.apply(Op::SetVariant { equip: x, variant: "hairpin".into() }, &cat).unwrap();
+    let e = d.p.equip(x).unwrap();
+    assert_eq!(e.nozzles.iter().map(|n| n.tag.as_str()).collect::<Vec<_>>(), ["N1", "N2", "N3", "N4"]);
+    assert!(d.p.lines.iter().any(|l| matches!(&l.from, End::Nozzle { equip, nozzle } if *equip == x && nozzle == "N1")));
+    // The hairpin's legs stand one above the other: the shell in on top, the tube ends at the near end.
+    let n = |t: &str| e.nozzles.iter().find(|n| n.tag == t).unwrap().pos;
+    assert!(n("N1")[2] > n("N2")[2] && n("N3")[0] < -e.dims.l / 2.0 && n("N3")[2] > n("N4")[2]);
+    d.apply(Op::SetVariant { equip: x, variant: "shell_tube".into() }, &cat).unwrap();
+    assert!(!d.p.equip(x).unwrap().data.iter().any(|x| x.0 == "Type"), "the type line goes with the type");
 }

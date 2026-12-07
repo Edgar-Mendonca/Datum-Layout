@@ -43,6 +43,8 @@ pub fn kind_of(class: &str) -> Option<EquipKind> {
     let c = class.to_lowercase();
     Some(if c.contains("reciprocatingpump") || c.contains("reciprocating pump") || c.contains("plunger") || c.contains("metering") || c.contains("dosing pump") || c.contains("screw pump") || c.contains("gear pump") || c.contains("rotarypump") { EquipKind::PdPump }
     else if c.contains("train") { EquipKind::Train }
+    else if c.contains("chiller") { EquipKind::Chiller }
+    else if c.contains("coolingtower") || c.contains("cooling tower") { EquipKind::CoolingTower }
     else if c.contains("motor") || c.contains("turbine") { EquipKind::Driver }
     else if c.contains("gearbox") || c.contains("gear box") { EquipKind::Gearbox }
     else if c.contains("inline") && c.contains("pump") { EquipKind::InlinePump }

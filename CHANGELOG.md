@@ -1,5 +1,20 @@
 # What's new in Datum Layout
 
+## 0.4.10 — 2026-12-07
+Refrigeration and cooling: the fifth step of the equipment library.
+
+- **Chiller** (new): evaporator and condenser shells side by side with their water boxes, a centrifugal or screw compressor on top, and the control panel. Connections: chilled water supply and return, cooling water in and out.
+- **Cooling tower** (new): one to four induced-draught cells on a basin, with louvres, the fan deck and a fan stack for each cell, and the hot water riser. Connections: hot water in, cold water out, make-up, blowdown. The number of cells is its type; the cell size is on the card.
+- **Refrigerant receiver:** a new type of horizontal drum, with its level gauge, equaliser and relief connections.
+- **Hairpin and double-pipe exchangers:** new types of the shell-and-tube exchanger. Two legs, one above the other, joined by a return bonnet (hairpin) or a U-bend (double pipe), on two support frames.
+- **Plate-fin exchanger:** a new type of the plate exchanger. A brazed aluminium core standing on its frame, with headers near the top and bottom.
+- **Lines stay connected:** the new exchanger types keep the tags N1 to N4, so their lines stay connected when you change type.
+- **Datasheet:** changing back to a plain drum or exchanger removes the type line from the datasheet.
+- **Finding them:** chillers and cooling towers are in Parts › Refrigeration and cooling. A new help card explains these types.
+- **Security:** updated the JSON library (serde_json 1.0.157) for two advisories about crafted input.
+
+Next: actuated valves, relief valves and double block-and-bleed (0.4.11).
+
 ## 0.4.9 — 2026-12-06
 Skids: the fourth step of the equipment library.
 

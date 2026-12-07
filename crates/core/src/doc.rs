@@ -784,6 +784,8 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             for (k, val) in fresh.data.iter().filter(|x| matches!(x.0.as_str(), "API 610 type" | "Type" | "Throws")) {
                 match data.iter_mut().find(|x| &x.0 == k) { Some(x) => x.1 = val.clone(), None => data.insert(0, (k.clone(), val.clone())) }
             }
+            // A type line the new type has not (0.4.10: back to a plain drum or exchanger) goes.
+            data.retain(|x| !matches!(x.0.as_str(), "Type" | "Throws") || fresh.data.iter().any(|f| f.0 == x.0));
             let e2 = crate::model::Equipment { variant: variant.clone(), dims: fresh.dims, nozzles, data, ..e };
             set_and_square(p, cat, e2, created)?;
         }

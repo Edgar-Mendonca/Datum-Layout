@@ -590,7 +590,7 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   for (const k of eqKinds) { await p.dblclick(`.partsp details.catgrp .cattile[data-kind="${k}"]`); await settle(250); }
   check("a click on a part never moves the list (Recent keeps its height)", await p.$eval(".partsp details.catgrp", el => el.open));
   st = await state();
-  check("all twenty-two equipment types place from the Parts panel", eqKinds.length === 22 && st.p.equipment.length === 22, `${eqKinds.length} ${st.p.equipment.length}`);
+  check("all twenty-four equipment types place from the Parts panel", eqKinds.length === 24 && st.p.equipment.length === 24, `${eqKinds.length} ${st.p.equipment.length}`);
   check("every type is drawn with its nozzles", (await ask("scene")).ok.parts.filter(q => q.kind === "nozzle").length >= 17 * 2 + 1);
   const ck = (await ask("check")).ok;
   check("placed apart, they do not clash", !ck.some(i => i.kind === "clash"), JSON.stringify(ck.map(i => i.text).slice(0, 3)));
@@ -629,6 +629,13 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   await p.selectOption(".insp select.eqvariant", "lube_oil"); await settle(700);
   const pkgA = (await state()).p.equipment.find(e => e.id === pkgE.id);
   check("a package becomes a lube oil console from its card", pkgA.variant === "lube_oil" && ["LOS", "LOR", "CWS"].every(t => pkgA.nozzles.some(n => n.tag === t)), pkgA.nozzles.map(n => n.tag).join(","));
+  await p.keyboard.press("Escape"); await settle(150);
+  // (0.4.10) A cooling tower gets more cells from its card.
+  const ctE = st.p.equipment.find(e => e.kind === "cooling_tower");
+  await p.click(`.tree .ti[data-id="${ctE.id}"]`); await settle(300);
+  await p.click('.insp .itabs button:has-text("General")'); await settle(200);
+  await p.selectOption(".insp select.eqvariant", "3"); await settle(700);
+  check("a cooling tower becomes three cells from its card", (await state()).p.equipment.find(e => e.id === ctE.id).variant === "3");
   await p.keyboard.press("Escape"); await settle(150);
 
   // 8g. Steel (0.3.0): two columns, a beam between their tops, a brace; the card changes a section.
@@ -888,7 +895,10 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   const saved = (await calls("save_file")).slice(-1)[0];
   check("the line was exported as a piping component file", saved?.name.endsWith(".pcf") && saved.data.includes("PIPELINE-REFERENCE 4\"-P-1003-CS1") && saved.data.includes("VALVE"), saved?.name);
   await p.click('.tabs > button:has-text("Lists")'); await p.click('.rb:has-text("glTF 3D Model")'); await settle(500);
-  check("the model exports as glTF", (await calls("save_file")).slice(-1)[0]?.data.startsWith("data:model/gltf-binary;base64,Z2xURg"));
+  // (0.4.10) A big model takes a moment to export: wait for the file, up to 5 s.
+  const isGlb = async () => (await calls("save_file")).slice(-1)[0]?.data.startsWith("data:model/gltf-binary;base64,Z2xURg");
+  for (let t = 0; t < 25 && !(await isGlb()); t++) await settle(200);
+  check("the model exports as glTF", await isGlb());
   if (shots) {
     await open("pumps");
     await p.click(".btabs > button:has-text(\"Lines\")"); await settle(300);
