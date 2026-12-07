@@ -1119,3 +1119,70 @@ fn an_exchanger_becomes_a_hairpin_keeps_its_lines_and_goes_back() {
     d.apply(Op::SetVariant { equip: x, variant: "shell_tube".into() }, &cat).unwrap();
     assert!(!d.p.equip(x).unwrap().data.iter().any(|x| x.0 == "Type"), "the type line goes with the type");
 }
+
+#[test]
+fn actuated_valves_and_double_block_and_bleed_are_drawn_listed_and_exported() {
+    use crate::model::Actuator;
+    let cat = Catalogue::builtin();
+    let top = |b: &Built, k: &str| of(b, k).iter().flat_map(|q| q.shapes.iter().map(|s| s.aabb().1[2])).fold(f64::NEG_INFINITY, f64::max);
+    let mk = |kind: ItemKind, act: Actuator| {
+        let mut p = line("6", vec![[0.0, 0.0, 3.0], [8.0, 0.0, 3.0]], vec![Item { dir: [0.0, 0.0, 1.0], actuator: act, ..item(5, kind, 0, 4.0) }]);
+        p.lines[0].from = End::Point { term: Term::Blind };
+        p.lines[0].to = End::Point { term: Term::Blind };
+        p
+    };
+    for kind in [ItemKind::Gate, ItemKind::Globe, ItemKind::Ball, ItemKind::Butterfly] {
+        let plain = build(&mk(kind, Actuator::None), &cat);
+        for act in [Actuator::Spring, Actuator::Double, Actuator::Electric] {
+            let p = mk(kind, act);
+            let b = build(&p, &cat);
+            joints_ok(&b);
+            let v = of(&b, kind.key());
+            // The same face to face; the actuator stands on the stem, its code carried on the part.
+            assert!((v[0].length - of(&plain, kind.key())[0].length).abs() < 1e-12 && v[0].note == act.code(), "{kind:?} {act:?}");
+            assert!(top(&b, kind.key()) > 3.0 + 0.1, "{kind:?} {act:?}: the actuator stands above the pipe");
+            // In words in the take-off and the piping component file.
+            let l = crate::lists::lists(&p, &cat);
+            assert!(l.mto.iter().any(|m| m.what.contains(match act { Actuator::Spring => "spring-return", Actuator::Double => "double-acting", _ => "electric motor operator" })), "{kind:?} {act:?}");
+            assert!(crate::pcf::write(&p, &cat, None).unwrap().contains("ACTUATOR"));
+        }
+    }
+    // A remote-operated valve high up is not reported out of reach; the same valve by hand is.
+    let mut hi = mk(ItemKind::Gate, Actuator::None);
+    for q in &mut hi.lines[0].pts { q[2] = 9.0; }
+    assert!(crate::checks::access(&hi, &cat, &build(&hi, &cat)).iter().any(|i| i.text.contains("out of reach")));
+    hi.lines[0].items[0].actuator = Actuator::Spring;
+    assert!(!crate::checks::access(&hi, &cat, &build(&hi, &cat)).iter().any(|i| i.text.contains("out of reach")));
+    // A double block and bleed: 1.6 ball valves long, allowed where ball valves are, a VALVE in
+    // the file read back as one.
+    let p = mk(ItemKind::Dbb, Actuator::None);
+    let b = build(&p, &cat);
+    joints_ok(&b);
+    let v = of(&b, "dbb");
+    assert!((v[0].length - cat.valve_length("ball", "6", 150).unwrap() * 1.6).abs() < 1e-9);
+    assert!(crate::checks::run(&p, &cat, &b).iter().all(|i| i.kind != "class"));
+    let pcf = crate::pcf::write(&p, &cat, None).unwrap();
+    assert!(pcf.contains("DOUBLE BLOCK AND BLEED"), "{pcf}");
+    let mut n = 100;
+    let (lines, _) = crate::pcf::import::read(&pcf, &Project::new(), &cat, &mut || { n += 1; n }).unwrap();
+    assert!(lines.iter().flat_map(|l| &l.items).any(|i| i.kind == ItemKind::Dbb));
+}
+
+#[test]
+fn a_relief_valve_takes_its_inlet_from_below_and_its_outlet_to_the_side() {
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(Project::new());
+    let v = d.apply(Op::AddEquipment { kind: EquipKind::VerticalVessel, pos: [0.0, 0.0, 0.0] }, &cat).unwrap()[0];
+    let k = d.apply(Op::AddEquipment { kind: EquipKind::ReliefValve, pos: [6.0, 0.0, 0.0] }, &cat).unwrap()[0];
+    for (code, _) in crate::equipment::variants(EquipKind::ReliefValve) {
+        d.apply(Op::SetVariant { equip: k, variant: code.into() }, &cat).unwrap();
+        let e = d.p.equip(k).unwrap();
+        let (a, b) = code.split_once('x').unwrap();
+        let n = |t: &str| e.nozzles.iter().find(|n| n.tag == t).unwrap().clone();
+        assert!(n("IN").nps == a && n("OUT").nps == b && n("IN").dir == [0.0, 0.0, -1.0] && n("OUT").pos[2] > n("IN").pos[2], "{code}");
+    }
+    // Lines to it route as to any nozzle.
+    let top = d.p.equip(v).unwrap().nozzles.iter().find(|n| n.dir[2] > 0.5).unwrap().tag.clone();
+    d.apply(Op::AutoRoute { from: RouteEnd::Nozzle { equip: v, nozzle: top }, to: RouteEnd::Nozzle { equip: k, nozzle: "IN".into() }, nps: None }, &cat).unwrap();
+    assert!(d.p.lines.iter().any(|l| matches!(&l.to, End::Nozzle { equip, nozzle } if *equip == k && nozzle == "IN")));
+}

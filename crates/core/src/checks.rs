@@ -45,7 +45,7 @@ pub fn connections(b: &Built) -> HashMap<(usize, usize), (usize, usize)> {
 fn kind_name(kind: &str) -> &str {
     match kind {
         "elbow90" => "90° elbow", "elbow45" => "45° elbow", "flange" => "flange", "gasket" => "gasket", "pipe" => "pipe", "tee" => "tee", "reducer" => "reducer",
-        "cap" => "cap", "blind" => "blind flange", "gate" => "gate valve", "globe" => "globe valve", "check" => "check valve", "ball" => "ball valve", "butterfly" => "butterfly valve", "strainer" => "strainer",
+        "cap" => "cap", "blind" => "blind flange", "gate" => "gate valve", "globe" => "globe valve", "check" => "check valve", "ball" => "ball valve", "butterfly" => "butterfly valve", "dbb" => "double block-and-bleed valve", "strainer" => "strainer",
         "nozzle" => "nozzle", "equipment" => "", k => k,
     }
 }
@@ -115,7 +115,7 @@ pub fn connection_issues(p: &Project, cat: &Catalogue, b: &Built) -> Vec<Issue> 
         if !class.ratings.contains(&l.rating) && said.insert((l.id, 0, "rating".to_string())) {
             out.push(Issue { kind: "class", text: format!("Line {}: class {} has no class {} flanges.", l.number, l.class, l.rating), at: l.pts[0], line: l.id, item: 0, equip: 0, ..Default::default() });
         }
-        let allowed = match q.kind { "support" => true, "cross" => class.allows("tee", &q.nps), "weldolet" | "sockolet" => class.allows(q.kind, &q.nps) || class.allows("tee", &q.nps), k => class.allows(k, &q.nps) };
+        let allowed = match q.kind { "support" => true, "dbb" => class.allows("ball", &q.nps), "cross" => class.allows("tee", &q.nps), "weldolet" | "sockolet" => class.allows(q.kind, &q.nps) || class.allows("tee", &q.nps), k => class.allows(k, &q.nps) };
         if !allowed && said.insert((l.id, q.item, format!("{}{}", q.kind, q.nps))) {
             let pt = q.ports.first().map(|x| x.p).unwrap_or_default();
             out.push(Issue { kind: "class", text: format!("{}: a {}\" {} is not allowed by class {}.", if l.number.is_empty() { "Line without a number" } else { &l.number }, q.nps, kind_name(q.kind), l.class), at: pt, line: l.id, item: q.item, equip: 0, ..Default::default() });
@@ -217,7 +217,8 @@ pub fn access(p: &Project, cat: &Catalogue, b: &Built) -> Vec<Issue> {
     let name = |id: u32| p.line(id).map(|l| if l.number.is_empty() { "(no number)".to_string() } else { l.number.clone() }).unwrap_or_default();
     for q in &b.parts {
         match q.kind {
-            "gate" | "globe" | "ball" | "butterfly" if q.item != 0 => {
+            // (0.4.11) An actuated valve is worked remotely: its reach is not checked.
+            "gate" | "globe" | "ball" | "butterfly" if q.item != 0 && q.note.is_empty() => {
                 let mid = crate::parts::mul(crate::parts::add(q.ports[0].p, q.ports[1].p), 0.5);
                 let it = p.line(q.line).and_then(|l| l.items.iter().find(|i| i.id == q.item));
                 if q.ports.len() >= 2 {

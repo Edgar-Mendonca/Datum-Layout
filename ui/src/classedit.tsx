@@ -8,7 +8,7 @@ import { act, setOut } from "./store";
 
 const RATINGS = [150, 300, 400, 600, 900, 1500, 2500];
 const KINDS: [string, string][] = [["pipe", "Pipe"], ["elbow90", "Elbow 90°"], ["elbow45", "Elbow 45°"], ["tee", "Tee"], ["reducer", "Reducer"], ["cap", "Cap"], ["flange", "Weld-neck flange"], ["blind", "Blind flange"], ["gasket", "Gasket"], ["bolts", "Stud bolts"],
-  ["gate", "Gate valve"], ["globe", "Globe valve"], ["check", "Check valve"], ["ball", "Ball valve"], ["butterfly", "Butterfly valve"], ["strainer", "Strainer"], ["cross", "Cross"], ["weldolet", "Weldolet"], ["sockolet", "Sockolet"], ["support", "Pipe support"]];
+  ["gate", "Gate valve"], ["globe", "Globe valve"], ["check", "Check valve"], ["ball", "Ball valve"], ["butterfly", "Butterfly valve"], ["dbb", "Double block and bleed"], ["strainer", "Strainer"], ["cross", "Cross"], ["weldolet", "Weldolet"], ["sockolet", "Sockolet"], ["support", "Pipe support"]];
 const FITTINGS: [string, string][] = [["tee", "Tee"], ["reducing_tee", "Reducing tee"], ["weldolet", "Weldolet"], ["sockolet", "Sockolet"]];
 const kindName = (k: string) => KINDS.find(x => x[0] === k)?.[1] ?? k;
 const byNps = (a: string, b: string) => NPS.indexOf(a) - NPS.indexOf(b);

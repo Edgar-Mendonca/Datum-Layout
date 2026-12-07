@@ -31,6 +31,7 @@ pub fn fields(k: EquipKind) -> Vec<(&'static str, &'static str)> {
         EquipKind::Driver => vec![("d", "Body diameter (a gas turbine: exhaust stack)"), ("l", "Length"), ("h", "Shaft centreline above base"), ("w", "Base width")],
         EquipKind::Gearbox => vec![("l", "Length"), ("w", "Width"), ("h", "Input shaft centreline above base"), ("d", "Output shaft offset above input")],
         EquipKind::PdPump => vec![("l", "Baseplate length"), ("w", "Baseplate width"), ("h", "Shaft centreline above base"), ("d", "Pump end size"), ("d2", "Motor diameter"), ("l2", "Motor length")],
+        EquipKind::ReliefValve => vec![("elev", "Inlet face above base"), ("h", "Inlet face to outlet centreline"), ("l", "Outlet face from the valve's centreline"), ("d", "Body diameter")],
         EquipKind::Chiller => vec![("l", "Shell length"), ("w", "Width"), ("h", "Height"), ("d", "Shell diameter")],
         EquipKind::CoolingTower => vec![("l", "Cell length"), ("w", "Cell width"), ("h", "Fan deck height"), ("d", "Fan stack diameter")],
         EquipKind::Train => vec![("d", "Driven casing diameter"), ("l", "Driven casing length"), ("w", "Baseplate width")],
@@ -69,6 +70,10 @@ pub fn variants(k: EquipKind) -> Vec<(&'static str, &'static str)> {
         EquipKind::HorizontalDrum => vec![("drum", "Process drum"), ("receiver", "Refrigerant receiver")],
         EquipKind::Exchanger => vec![("shell_tube", "Shell and tube"), ("hairpin", "Hairpin, multitube"), ("double_pipe", "Double pipe")],
         EquipKind::PlateHx => vec![("gasketed", "Gasketed plate and frame"), ("plate_fin", "Plate-fin, brazed aluminium")],
+        EquipKind::ReliefValve => vec![
+            ("1x2", "1\" inlet × 2\" outlet"), ("1-1/2x2-1/2", "1½\" × 2½\""), ("2x3", "2\" × 3\""), ("3x4", "3\" × 4\""),
+            ("4x6", "4\" × 6\""), ("6x8", "6\" × 8\""), ("8x10", "8\" × 10\""),
+        ],
         EquipKind::Chiller => vec![("centrifugal", "Centrifugal chiller"), ("screw", "Screw chiller")],
         EquipKind::CoolingTower => vec![("1", "One cell, induced draught"), ("2", "Two cells, induced draught"), ("3", "Three cells, induced draught"), ("4", "Four cells, induced draught")],
         EquipKind::Package => vec![
@@ -252,6 +257,14 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
             e.data = data(&[("Type", "Plate-fin, brazed aluminium"), ("Streams", "2"), ("Duty", "5 MW"), ("Design", "60 bar, 65 °C to -195 °C")]);
             e.dims = d;
         }
+        (EquipKind::ReliefValve, v) => {
+            let (a, b) = v.split_once('x').unwrap_or(("1", "2"));
+            let d = psv_dims(a, b);
+            e.nozzles = vec![n("IN", a, [0.0, 0.0, d.elev], [0.0, 0.0, -1.0], "Inlet"), n("OUT", b, [d.l, 0.0, d.elev + d.h], [1.0, 0.0, 0.0], "Outlet")];
+            for m in &mut e.nozzles { m.proj = 0.08; }
+            e.data = vec![("Type".into(), "Spring loaded, conventional".into()), ("Size".into(), format!("{a}\" × {b}\"")), ("Set pressure".into(), "10 barg".into()), ("Discharge to".into(), "Flare header".into())];
+            e.dims = d;
+        }
         (EquipKind::Chiller, v) => {
             let d = Dims { l: 4.5, w: 1.8, h: 2.4, d: 0.7, ..Dims::default() };
             let r = d.d / 2.0;
@@ -335,6 +348,14 @@ pub fn new_variant(kind: EquipKind, variant: &str, tag: &str) -> Equipment {
         _ => {}
     }
     e
+}
+
+/// A relief valve's sizes from its inlet and outlet (0.4.11): proportions grown with the size,
+/// for the picture (a rule of thumb, not a table); the inlet face 3 m above its base.
+fn psv_dims(a: &str, b: &str) -> Dims {
+    let ia = crate::catalogue::nps_inches(a).unwrap_or(1.0);
+    let ib = crate::catalogue::nps_inches(b).unwrap_or(2.0);
+    Dims { elev: 3.0, h: 0.07 + 0.028 * ia, l: 0.06 + 0.027 * ib, d: 0.05 + 0.04 * ia, ..Dims::default() }
 }
 
 /// A hairpin's two legs: the lower and upper centrelines.
@@ -548,7 +569,7 @@ fn new_plain(kind: EquipKind, tag: &str) -> Equipment {
             (d.clone(), vec![n("N1", "8", [-xh, 0.0, d.h + 0.45 + 0.2], [0.0, 0.0, 1.0], "Inlet"), n("N2", "6", [xh, 0.0, d.h - 0.15 - 0.2], [0.0, 0.0, -1.0], "Outlet")],
              vec![("Duty", "3 MW"), ("Fans", "2, 22 kW each"), ("Design", "20 bar, 180 °C")])
         }
-        EquipKind::VerticalPump | EquipKind::Driver | EquipKind::Gearbox | EquipKind::PdPump | EquipKind::Train | EquipKind::Chiller | EquipKind::CoolingTower => {
+        EquipKind::VerticalPump | EquipKind::Driver | EquipKind::Gearbox | EquipKind::PdPump | EquipKind::Train | EquipKind::Chiller | EquipKind::CoolingTower | EquipKind::ReliefValve => {
             // Filled in by `new_variant` (its first variant).
             (Dims::default(), vec![], vec![])
         }
@@ -1290,6 +1311,21 @@ fn body(e: &Equipment) -> Vec<Shape> {
                 }
                 if !matches!(vr, "VS4" | "VS5") { v.push(Shape::Frustum { a: [0.0, 0.0, deep + 0.3], b: [0.0, 0.0, deep], r1: r, r2: r * 1.4 }); }
             }
+        }
+        EquipKind::ReliefValve => {
+            // The inlet flange and body up to the outlet's centreline, the outlet branch to the side,
+            // the bonnet and spring housing above, the cap and the lifting lever.
+            let (z0, zo) = (d.elev, d.elev + d.h);
+            let rb = r;
+            v.push(Shape::Frustum { a: [0.0, 0.0, z0 + 0.05], b: [0.0, 0.0, zo - rb * 0.6], r1: rb * 0.8, r2: rb });
+            v.push(tz(zo - rb * 0.6, zo + rb * 0.7, rb * 1.1));
+            v.push(tx(rb * 0.9, d.l - 0.05, zo, rb * 0.95));
+            v.push(tz(zo + rb * 0.7, zo + rb * 0.85, rb * 1.3));
+            let top = zo + rb * 0.85 + rb * 4.0;
+            v.push(Shape::Frustum { a: [0.0, 0.0, zo + rb * 0.85], b: [0.0, 0.0, top], r1: rb * 0.85, r2: rb * 0.5 });
+            v.push(tz(top, top + rb * 0.6, rb * 0.35));
+            v.push(Shape::Head { base: [0.0, 0.0, top + rb * 0.6], dir: z, r: rb * 0.35, depth: rb * 0.15 });
+            v.push(bx([-rb * 0.6, 0.0, top + rb * 0.4], [rb * 0.7, rb * 0.08, rb * 0.08]));
         }
         EquipKind::Chiller => {
             // Base frame, evaporator and condenser side by side with their water boxes, the

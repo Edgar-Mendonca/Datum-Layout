@@ -2,7 +2,7 @@
 // Inspector on the right (whatever is selected), and the bottom tabs (Lines, Equipment, Clashes,
 // Checks), each issue clickable.
 import { For, Show, createSignal, createResource, createMemo, createEffect, on, JSX } from "solid-js";
-import { STEEL, RACK, ACCESS, Deck, Stair, Rack, Platform, PLATFORM_KINDS, roleOf, MemberRole, Member, SUPPORTS, SupportKind, CatalogueOut, DEXPI, EQUIP, ITEMS, PART_GROUPS, PART_WORDS, ItemKind, NPS, RATINGS, inch, Equipment, Nozzle, Line, V3, Lists, Issue, EquipKind } from "./api";
+import { STEEL, RACK, ACCESS, Deck, Stair, Rack, Platform, PLATFORM_KINDS, roleOf, MemberRole, Member, SUPPORTS, SupportKind, CatalogueOut, DEXPI, EQUIP, ITEMS, PART_GROUPS, PART_WORDS, ItemKind, NPS, RATINGS, inch, Equipment, Nozzle, Line, V3, Lists, Issue, EquipKind, ACTUATORS, ACTUATED, Actuator } from "./api";
 import { picked, setPicked, call, project, out, sel, setSel, selLine, selEquip, selItem, act, toast, openDialog, setPartsOpen, recent, useRecent, bottom, setBottom, bottomOpen, setBottomOpen, BottomTab, checked, checkStale, setFocus } from "./store";
 import { C } from "./cmds";
 import { Help, helpCard } from "./help";
@@ -19,7 +19,7 @@ const dragStart = (type: "item" | "equip", kind: string) => (e: DragEvent) => {
 };
 
 /** Where a component's dimensions are in the Library (equipment: its help). */
-const LIB_PAGE: Record<string, string> = { gate: "valves", globe: "valves", check: "valves", ball: "valves", butterfly: "valves", strainer: "valves", flange_pair: "flanges", reducer: "reducers", tee: "tees", cross: "tees", weldolet: "olets", sockolet: "olets" };
+const LIB_PAGE: Record<string, string> = { gate: "valves", globe: "valves", check: "valves", ball: "valves", butterfly: "valves", dbb: "valves", strainer: "valves", flange_pair: "flanges", reducer: "reducers", tee: "tees", cross: "tees", weldolet: "olets", sockolet: "olets" };
 /** A free spot for equipment placed by a double-click: the plot's middle, stepped east past what is there. */
 const freeSpot = (kind: string): V3 => {
   const p = project()!; const { e, n, ground } = p.plot;
@@ -159,7 +159,7 @@ const EquipInsp = (p: { e: Equipment }) => {
     <Show when={eqTab() === "general"}>
     <Row l="Tag"><input value={p.e.tag} onChange={e => set({ tag: e.currentTarget.value })} /></Row>
     <p class="muted iwhat">{EQUIP.find(x => x[0] === p.e.kind)?.[1]} · DEXPI class {DEXPI[p.e.kind]}</p>
-    <Show when={kindVariants().length}><Row l="Type" h={["pump", "inline_pump", "vertical_pump"].includes(p.e.kind) ? "pumps" : p.e.kind === "train" ? "trains" : p.e.kind === "package" ? "skids" : ["chiller", "cooling_tower", "exchanger", "plate_hx", "horizontal_drum"].includes(p.e.kind) ? "cooling" : "machinery"}><select class="eqvariant" onChange={e => act({ SetVariant: { equip: p.e.id, variant: e.currentTarget.value } })}>
+    <Show when={kindVariants().length}><Row l="Type" h={["pump", "inline_pump", "vertical_pump"].includes(p.e.kind) ? "pumps" : p.e.kind === "train" ? "trains" : p.e.kind === "package" ? "skids" : p.e.kind === "relief_valve" ? "actuated" : ["chiller", "cooling_tower", "exchanger", "plate_hx", "horizontal_drum"].includes(p.e.kind) ? "cooling" : "machinery"}><select class="eqvariant" onChange={e => act({ SetVariant: { equip: p.e.id, variant: e.currentTarget.value } })}>
       <For each={kindVariants()}>{([c, l]) => <option value={c} selected={(p.e.variant || kindVariants()[0][0]) === c}>{l}</option>}</For>
     </select></Row></Show>
     <h4>Position <Help k="move" /></h4>
@@ -354,6 +354,7 @@ const ItemInsp = (p: { l: Line; id: number }) => {
           <button class="btn sm" onClick={() => C.routeBranch(p.l.id, x().id, k)}>{x().kind === "cross" ? (k === 0 ? "Route the first branch" : "Route the second branch") : "Route the branch"}</button>
         </Show>}</For>
       </Show>
+      <Show when={ACTUATED.includes(x().kind)}><Row l="Actuator" h="actuated"><select class="actuator" onChange={e => act({ SetItem: { line: p.l.id, item: { ...x(), actuator: e.currentTarget.value as Actuator } } })}><For each={ACTUATORS}>{([k, l]) => <option value={k} selected={(x().actuator ?? "none") === k}>{l}</option>}</For></select></Row></Show>
       <Show when={x().kind === "support"}><Row l="Holds" h="supports"><select class="supkind" onChange={e => act({ SetItem: { line: p.l.id, item: { ...x(), support: e.currentTarget.value as SupportKind } } })}><For each={SUPPORTS}>{([k, l]) => <option value={k} selected={x().support === k}>{l}</option>}</For></select></Row></Show>
       <Show when={!["tee", "cross", "weldolet", "sockolet", "reducer", "support"].includes(x().kind)}><Row l="Stem or lever towards"><select onChange={e => act({ SetItem: { line: p.l.id, item: { ...x(), dir: JSON.parse(e.currentTarget.value) } } })}><For each={[["Up", [0, 0, 1]], ["Down", [0, 0, -1]], ["East", [1, 0, 0]], ["West", [-1, 0, 0]], ["North", [0, 1, 0]], ["South", [0, -1, 0]]] as [string, V3][]}>{([l, d]) => <option value={JSON.stringify(d)} selected={d.every((v, i) => Math.abs(v - x().dir[i]) < 1e-6)}>{l}</option>}</For></select></Row></Show>
       <p class="muted">{x().kind === "support" ? "A support takes no length: the pipe is split at it, so Datum Pipe's stress model has a node there." : `It takes the line's size (${inch(p.l.nps)}), class ${p.l.class} and class ${p.l.rating} flanges.`}</p>
@@ -496,10 +497,10 @@ export const BottomPanel = () => {
           </tbody></table>
         </Show>
         <Show when={bottom() === "valves"}>
-          <table class="tbl lst"><thead><tr><th>Tag</th><th>Type</th><th>Size</th><th>Class</th><th>Line</th><th class="r">E</th><th class="r">N</th><th class="r">EL</th><th>Stem</th></tr></thead><tbody>
-            <For each={lists()?.valves ?? []} fallback={<tr><td colSpan={9} class="muted">No valves yet: drag them from the catalogue onto a pipe.</td></tr>}>{v => <tr class="f" classList={{ on: sel()?.kind === "item" && (sel() as { id: number }).id === v.item }} onClick={() => setSel({ kind: "item", id: v.item, line: v.line_id })}>
-              <td>{v.tag || <i class="muted">no tag</i>}</td><td>{({ gate: "Gate", globe: "Globe", check: "Check (swing)", ball: "Ball", butterfly: "Butterfly", strainer: "Strainer (Y)" } as Record<string, string>)[v.kind] ?? v.kind}</td><td>{inch(v.nps)}</td><td>{v.rating}</td><td>{v.line}</td>
-              <For each={[0, 1, 2]}>{k => <td class="r mono">{toU("coord", v.at[k]).toFixed(3)}</td>}</For><td>{v.stem}</td></tr>}</For>
+          <table class="tbl lst"><thead><tr><th>Tag</th><th>Type</th><th>Size</th><th>Class</th><th>Line</th><th class="r">E</th><th class="r">N</th><th class="r">EL</th><th>Stem</th><th>Actuator</th></tr></thead><tbody>
+            <For each={lists()?.valves ?? []} fallback={<tr><td colSpan={10} class="muted">No valves yet: drag them from the catalogue onto a pipe.</td></tr>}>{v => <tr class="f" classList={{ on: sel()?.kind === "item" && (sel() as { id: number }).id === v.item }} onClick={() => setSel({ kind: "item", id: v.item, line: v.line_id })}>
+              <td>{v.tag || <i class="muted">no tag</i>}</td><td>{({ gate: "Gate", globe: "Globe", check: "Check (swing)", ball: "Ball", butterfly: "Butterfly", dbb: "Double block and bleed", strainer: "Strainer (Y)" } as Record<string, string>)[v.kind] ?? v.kind}</td><td>{inch(v.nps)}</td><td>{v.rating}</td><td>{v.line}</td>
+              <For each={[0, 1, 2]}>{k => <td class="r mono">{toU("coord", v.at[k]).toFixed(3)}</td>}</For><td>{v.stem}</td><td>{v.actuator}</td></tr>}</For>
           </tbody></table>
         </Show>
         <Show when={bottom() === "clashes"}>

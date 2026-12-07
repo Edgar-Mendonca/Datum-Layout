@@ -128,6 +128,7 @@
         "Machinery trains: driver, gearbox and compressor or pump on one base frame, shafts lined up (0.4.8)",
         "Skids: lube oil console, seal gas panel, dosing, instrument air, nitrogen, fuel gas conditioning and metering (0.4.9)",
         "Refrigeration and cooling: chillers, cooling towers, refrigerant receivers, hairpin, double-pipe and plate-fin exchangers (0.4.10)",
+        "Actuated valves (shutdown, blowdown, motor- and remote-operated), double block-and-bleed and relief valves (0.4.11)",
         "Compressors (centrifugal, integrally geared, screw, reciprocating), motors, turbines and gearboxes, and positive-displacement pumps",
         "Machinery trains: driver, gearbox and machine on one baseplate",
         "Skids: lube oil consoles, seal gas panels, dosing, instrument air, nitrogen, fuel gas and metering",

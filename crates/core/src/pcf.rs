@@ -43,6 +43,7 @@ fn keyword(q: &Part) -> Option<(&'static str, &'static str)> {
         "check" => ("VALVE", "CKFL"),
         "ball" => ("VALVE", "VBFL"),
         "butterfly" => ("VALVE", "VYFL"),
+        "dbb" => ("VALVE", "VBFL"),
         "strainer" => ("FILTER", "FYFL"),
         _ => return None,
     })
@@ -95,7 +96,12 @@ pub fn write(p: &Project, cat: &Catalogue, line: Option<u32>) -> Result<String, 
             if !skey.is_empty() { s += &format!("    SKEY {skey}\n"); }
             if q.kind.starts_with("elbow") { s += &format!("    ANGLE {:.0}\n", if q.kind == "elbow90" { 90 } else { 45 }); }
             if q.note.starts_with("FLAT") { s += &format!("    FLAT-DIRECTION {}\n", if q.note == "FLAT-TOP" { "UP" } else { "DOWN" }); }
-            if q.rating > 0 { s += &format!("    ITEM-DESCRIPTION CLASS {} {}\n", q.rating, q.kind.to_uppercase()); }
+            if q.rating > 0 {
+                // (0.4.11) A double block and bleed in words; an actuated valve with its actuator.
+                let what = if q.kind == "dbb" { "DOUBLE BLOCK AND BLEED".to_string() } else { q.kind.to_uppercase() };
+                let act = match q.note.as_str() { "SR" => " SPRING-RETURN ACTUATOR", "DA" => " DOUBLE-ACTING ACTUATOR", "EL" => " ELECTRIC ACTUATOR", _ => "" };
+                s += &format!("    ITEM-DESCRIPTION CLASS {} {what}{act}\n", q.rating);
+            }
             if q.kind != "pipe" {
                 let sched = class.map(|c| c.schedule(&q.nps)).unwrap_or_else(|| "STD".into());
                 if let Some((kg, _)) = crate::lists::part_kg(cat, q, &sched, &material) { s += &format!("    WEIGHT {kg:.2}\n"); }
@@ -358,7 +364,7 @@ pub mod import {
     fn item_kind(c: &Comp) -> Option<ItemKind> {
         let k = c.kind.as_str();
         Some(if k == "VALVE" {
-            if c.skey.starts_with("CK") { ItemKind::Check } else if c.skey.starts_with("VG") { ItemKind::Globe } else if c.skey.starts_with("VB") { ItemKind::Ball } else if c.skey.starts_with("VY") { ItemKind::Butterfly } else { ItemKind::Gate }
+            if c.desc.contains("DOUBLE BLOCK") { ItemKind::Dbb } else if c.skey.starts_with("CK") { ItemKind::Check } else if c.skey.starts_with("VG") { ItemKind::Globe } else if c.skey.starts_with("VB") { ItemKind::Ball } else if c.skey.starts_with("VY") { ItemKind::Butterfly } else { ItemKind::Gate }
         } else if k == "FILTER" { ItemKind::Strainer } else if k == "CROSS" { ItemKind::Cross } else if k.starts_with("TEE") { ItemKind::Tee } else if k.starts_with("REDUCER") { ItemKind::Reducer } else { return None })
     }
 

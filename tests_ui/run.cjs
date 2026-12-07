@@ -211,7 +211,7 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   { const pt = await p.textContent(".partsp"); check("parts are in sub-groups (vessels, pumps, exchangers, isolation, non-return, branches)", ["Vessels and tanks", "Pumps", "Heat exchangers", "Isolation", "Non-return", "Branches"].every(w => pt.includes(w)), pt.slice(0, 200)); }
   await p.fill(".partsp .catsearch", "isolation"); await settle(200);
   const iso = await p.$$eval(".partsp .catgrp .cattile", els => els.map(e => e.dataset.kind));
-  check("searching a use (isolation) finds the isolation valves", JSON.stringify(iso) === JSON.stringify(["gate", "ball", "butterfly"]), JSON.stringify(iso));
+  check("searching a use (isolation) finds the isolation valves", JSON.stringify(iso) === JSON.stringify(["gate", "ball", "butterfly", "dbb"]), JSON.stringify(iso));
   await p.fill(".partsp .catsearch", ""); await settle(150);
   const nEq = (await state()).p.equipment.length;
   await p.dblclick('.partsp .cattile[data-kind="pump"]'); await settle(600);
@@ -420,6 +420,22 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   check("it is short pattern (140 mm for 6\" class 150) and checks cleanly", Math.abs(blen - 140) < 1 && !st.issues.some(i => ["class", "routing"].includes(i.kind)), `${blen} ${JSON.stringify(st.issues.map(i => i.text))}`);
   check("it goes to Datum Pipe as a butterfly VALVE", bpcf.includes("SKEY VYFL"));
   if (shots) { await p.keyboard.press("Escape"); await settle(200); await shot("butterfly"); }
+  // (0.4.11) The butterfly valve gets a spring-return actuator from its card; a double block and
+  // bleed drops from the ribbon.
+  await p.click(".btabs > button:has-text(\"Valves\")"); await settle(300);
+  await p.click('.bbody tr.f:has-text("Butterfly")'); await settle(300);
+  await p.click('.insp .itabs button:has-text("General")').catch(() => {}); await settle(200);
+  await p.selectOption(".insp select.actuator", "spring"); await settle(700);
+  st = await state();
+  check("a butterfly valve takes a spring-return actuator from its card", st.p.lines.find(l => l.id === bl.id).items.find(i => i.id === bfv.id).actuator === "spring");
+  await p.keyboard.press("Escape"); await settle(150);
+  await p.click(".btabs > button:has-text(\"Lines\")"); await settle(200);
+  await p.click(`.bbody tr.f:has-text(${JSON.stringify(bl.number)})`); await settle(300);
+  await p.click('.tabs > button:has-text("Fittings")'); await p.click('.rb:has-text("DBB")'); await settle(800);
+  st = await state();
+  check("a double block-and-bleed valve drops onto the selected line from the ribbon", st.p.lines.find(l => l.id === bl.id).items.some(i => i.kind === "dbb"), JSON.stringify(st.p.lines.find(l => l.id === bl.id).items.map(i => i.kind)));
+  check("it goes to Datum Pipe as a valve, in words", (await ask("export_pcf", { line: bl.id })).ok.includes("DOUBLE BLOCK AND BLEED"));
+  if (shots) { await p.keyboard.press("Escape"); await settle(200); await shot("actuated"); }
 
   // 7g. The valve list, butt welds in the take-off, design rules (0.1.10).
   await open("pumps");
@@ -590,7 +606,7 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   for (const k of eqKinds) { await p.dblclick(`.partsp details.catgrp .cattile[data-kind="${k}"]`); await settle(250); }
   check("a click on a part never moves the list (Recent keeps its height)", await p.$eval(".partsp details.catgrp", el => el.open));
   st = await state();
-  check("all twenty-four equipment types place from the Parts panel", eqKinds.length === 24 && st.p.equipment.length === 24, `${eqKinds.length} ${st.p.equipment.length}`);
+  check("all twenty-five equipment types place from the Parts panel", eqKinds.length === 25 && st.p.equipment.length === 25, `${eqKinds.length} ${st.p.equipment.length}`);
   check("every type is drawn with its nozzles", (await ask("scene")).ok.parts.filter(q => q.kind === "nozzle").length >= 17 * 2 + 1);
   const ck = (await ask("check")).ok;
   check("placed apart, they do not clash", !ck.some(i => i.kind === "clash"), JSON.stringify(ck.map(i => i.text).slice(0, 3)));

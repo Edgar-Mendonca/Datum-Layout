@@ -114,10 +114,12 @@ pub enum EquipKind {
     Chiller,
     /// A cooling tower (0.4.10): basin, casing with louvres, a fan stack for each cell.
     CoolingTower,
+    /// A pressure relief valve (0.4.11): spring loaded, inlet up from below and outlet to the side.
+    ReliefValve,
 }
 
 impl EquipKind {
-    pub const ALL: [EquipKind; 24] = [EquipKind::VerticalVessel, EquipKind::HorizontalDrum, EquipKind::Tank, EquipKind::Column, EquipKind::Pump, EquipKind::Exchanger, EquipKind::Sphere, EquipKind::Filter, EquipKind::Agitated, EquipKind::Heater, EquipKind::InlinePump, EquipKind::Compressor, EquipKind::RecipCompressor, EquipKind::Kettle, EquipKind::PlateHx, EquipKind::AirCooler, EquipKind::Package, EquipKind::VerticalPump, EquipKind::Driver, EquipKind::Gearbox, EquipKind::PdPump, EquipKind::Train, EquipKind::Chiller, EquipKind::CoolingTower];
+    pub const ALL: [EquipKind; 25] = [EquipKind::VerticalVessel, EquipKind::HorizontalDrum, EquipKind::Tank, EquipKind::Column, EquipKind::Pump, EquipKind::Exchanger, EquipKind::Sphere, EquipKind::Filter, EquipKind::Agitated, EquipKind::Heater, EquipKind::InlinePump, EquipKind::Compressor, EquipKind::RecipCompressor, EquipKind::Kettle, EquipKind::PlateHx, EquipKind::AirCooler, EquipKind::Package, EquipKind::VerticalPump, EquipKind::Driver, EquipKind::Gearbox, EquipKind::PdPump, EquipKind::Train, EquipKind::Chiller, EquipKind::CoolingTower, EquipKind::ReliefValve];
     pub fn name(self) -> &'static str {
         match self {
             EquipKind::VerticalVessel => "Vertical vessel",
@@ -144,6 +146,7 @@ impl EquipKind {
             EquipKind::Train => "Machinery train",
             EquipKind::Chiller => "Chiller",
             EquipKind::CoolingTower => "Cooling tower",
+            EquipKind::ReliefValve => "Relief valve (PSV)",
         }
     }
     /// The DEXPI class name.
@@ -173,6 +176,7 @@ impl EquipKind {
             EquipKind::Train => "CustomEquipment",
             EquipKind::Chiller => "CustomEquipment",
             EquipKind::CoolingTower => "CustomEquipment",
+            EquipKind::ReliefValve => "CustomEquipment",
         }
     }
     pub fn prefix(self) -> &'static str {
@@ -200,6 +204,7 @@ impl EquipKind {
             EquipKind::Train => "K",
             EquipKind::Chiller => "CH",
             EquipKind::CoolingTower => "CT",
+            EquipKind::ReliefValve => "PSV",
         }
     }
 }
@@ -315,6 +320,32 @@ pub enum ItemKind {
     Support,
     /// A butterfly valve (double flanged, short pattern): a short body, a disc on a stem, a gearbox.
     Butterfly,
+    /// A double block-and-bleed valve (0.4.11): two ball valves and a bleed valve between them
+    /// in one flanged body.
+    Dbb,
+}
+
+/// What works a valve (0.4.11): by hand (handwheel, lever or gearbox), or an actuator: pneumatic
+/// spring return (fails safe), pneumatic double acting, or an electric motor operator. Shutdown,
+/// blowdown, motor-operated and remote-operated valves are valves with an actuator.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum Actuator {
+    #[default]
+    None,
+    Spring,
+    Double,
+    Electric,
+}
+impl Actuator {
+    pub const ALL: [Actuator; 4] = [Actuator::None, Actuator::Spring, Actuator::Double, Actuator::Electric];
+    pub fn name(self) -> &'static str {
+        match self { Actuator::None => "None (by hand)", Actuator::Spring => "Pneumatic, spring return", Actuator::Double => "Pneumatic, double acting", Actuator::Electric => "Electric motor operator" }
+    }
+    /// The short code carried on the part (the take-off and the piping component file).
+    pub fn code(self) -> &'static str {
+        match self { Actuator::None => "", Actuator::Spring => "SR", Actuator::Double => "DA", Actuator::Electric => "EL" }
+    }
 }
 
 /// A reducer's flat side: none (concentric), on top or at the bottom (eccentric).
@@ -364,6 +395,7 @@ impl ItemKind {
             ItemKind::Sockolet => "sockolet",
             ItemKind::Support => "support",
             ItemKind::Butterfly => "butterfly",
+            ItemKind::Dbb => "dbb",
         }
     }
     pub fn name(self) -> &'static str {
@@ -381,6 +413,7 @@ impl ItemKind {
             ItemKind::Sockolet => "Sockolet",
             ItemKind::Support => "Pipe support",
             ItemKind::Butterfly => "Butterfly valve",
+            ItemKind::Dbb => "Double block-and-bleed valve",
         }
     }
     /// How many branches it has: tees and outlets one, a cross two.
@@ -389,7 +422,11 @@ impl ItemKind {
     }
     pub fn olet(self) -> bool { matches!(self, ItemKind::Weldolet | ItemKind::Sockolet) }
     pub fn valve(self) -> bool {
-        matches!(self, ItemKind::Gate | ItemKind::Globe | ItemKind::Check | ItemKind::Ball | ItemKind::Butterfly | ItemKind::Strainer)
+        matches!(self, ItemKind::Gate | ItemKind::Globe | ItemKind::Check | ItemKind::Ball | ItemKind::Butterfly | ItemKind::Strainer | ItemKind::Dbb)
+    }
+    /// Whether it can take an actuator (0.4.11).
+    pub fn actuated(self) -> bool {
+        matches!(self, ItemKind::Gate | ItemKind::Globe | ItemKind::Ball | ItemKind::Butterfly)
     }
     pub fn flanged(self) -> bool {
         self.valve() || self == ItemKind::FlangePair
@@ -417,6 +454,8 @@ pub struct Item {
     /// reducer is its own short sloped run of the path (its ends are offset by half the change
     /// in outside diameter).
     pub flat: Flat,
+    /// Valves: what works it (0.4.11).
+    pub actuator: Actuator,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]

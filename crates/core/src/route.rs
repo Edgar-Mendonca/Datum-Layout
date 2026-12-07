@@ -10,7 +10,7 @@
 
 use crate::catalogue::{nps_index, Catalogue, NPS};
 use crate::equipment;
-use crate::model::{End, Item, ItemKind, Line, Project, Radius, Term, P3};
+use crate::model::{Actuator, End, Item, ItemKind, Line, Project, Radius, Term, P3};
 use crate::parts::{add, cross, dist, dot, frame, mul, norm, rotate, sub, unit, Port, Shape};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -100,6 +100,8 @@ fn dimens(cat: &Catalogue, nps: &str, class: &str, rating: u32, radius: Radius) 
 
 /// The face-to-face length of an in-line valve or strainer.
 fn f2f(cat: &Catalogue, kind: ItemKind, nps: &str, rating: u32, od: f64) -> f64 {
+    // (0.4.11) A double block and bleed: about 1.6 ball valves long (a rule, not a table).
+    if kind == ItemKind::Dbb { return cat.valve_length("ball", nps, rating).map(|x| x * 1.6).unwrap_or(od * 4.0); }
     let key = match kind { ItemKind::Strainer => "globe", k => k.key() };
     cat.valve_length(key, nps, rating).unwrap_or(od * 2.5)
 }
@@ -780,7 +782,8 @@ fn place_item(p: &Project, cat: &Catalogue, run: &mut Run, it: &Item, x0: f64, n
             let mut q = Part::new(k.key(), l);
             q.nps = nin.into();
             q.rating = l.rating;
-            q.shapes = valve_shapes(run, k, v0, body, &d, it.dir);
+            q.shapes = valve_shapes(run, k, v0, body, &d, it.dir, if k.actuated() { it.actuator } else { Actuator::None });
+            if k.actuated() { q.note = it.actuator.code().into(); }
             q.ports = vec![run.port(v0, true, nin, l.rating, "FL"), run.port(v0 + body, false, nin, l.rating, "FL")];
             q.length = body;
             run.push(q, it.id);
@@ -863,7 +866,7 @@ pub fn support_shapes(c: P3, u: P3, rp: f64, ri: f64, k: crate::model::SupportKi
 }
 
 /// A valve or strainer as a simplified body: flanged ends, a body, and a handwheel, lever or cover.
-fn valve_shapes(run: &Run, k: ItemKind, v0: f64, len: f64, d: &Dimens, want: P3) -> Vec<Shape> {
+fn valve_shapes(run: &Run, k: ItemKind, v0: f64, len: f64, d: &Dimens, want: P3, act: Actuator) -> Vec<Shape> {
     let r = d.od / 2.0;
     let (fr, ft) = (d.fl_od / 2.0, d.fl_t.min(len * 0.25));
     let mid = v0 + len / 2.0;
@@ -909,16 +912,41 @@ fn valve_shapes(run: &Run, k: ItemKind, v0: f64, len: f64, d: &Dimens, want: P3)
                 s.push(Shape::Cuboid { centre: add(at((y0 + y1) / 2.0), mul(side, sg * r * 0.5)), axes: ax, half: [r * 0.12, (y1 - y0) / 2.0, r * 0.1] });
             }
             s.push(Shape::Cuboid { centre: at(y1), axes: ax, half: [r * 0.25, r * 0.12, r * 0.65] });
-            s.push(Shape::tube(at(h * 0.5), at(h * 1.18), (r * 0.08).max(0.004)));
-            wheel(&mut s, h * 1.08, (r * 1.25).max(0.07));
+            if act == Actuator::None {
+                s.push(Shape::tube(at(h * 0.5), at(h * 1.18), (r * 0.08).max(0.004)));
+                wheel(&mut s, h * 1.08, (r * 1.25).max(0.07));
+            } else {
+                actuator(&mut s, act, true, at(y1 + r * 0.12), stem, side, run.u, r);
+            }
         }
         ItemKind::Ball => {
             // A round body, the stem and its lever.
             s.push(Shape::Head { base: c, dir: stem, r: r * 1.45, depth: r * 1.45 });
             s.push(Shape::Head { base: c, dir: mul(stem, -1.0), r: r * 1.45, depth: r * 1.45 });
             s.push(Shape::tube(at(r * 1.3), at(r * 1.75), (r * 0.18).max(0.006)));
-            let lever = rotate(run.u, stem, 0.0);
-            s.push(Shape::Cuboid { centre: add(at(r * 1.8), mul(lever, r * 1.7)), axes: [lever, stem, cross(lever, stem)], half: [r * 1.9, (r * 0.07).max(0.004), (r * 0.17).max(0.007)] });
+            if act == Actuator::None {
+                let lever = rotate(run.u, stem, 0.0);
+                s.push(Shape::Cuboid { centre: add(at(r * 1.8), mul(lever, r * 1.7)), axes: [lever, stem, cross(lever, stem)], half: [r * 1.9, (r * 0.07).max(0.004), (r * 0.17).max(0.007)] });
+            } else {
+                s.push(Shape::Cuboid { centre: at(r * 1.85), axes: ax, half: [r * 0.5, r * 0.1, r * 0.5] });
+                actuator(&mut s, act, false, at(r * 1.95), stem, side, run.u, r);
+            }
+        }
+        ItemKind::Dbb => {
+            // Two balls in one body, the bleed valve between them, a lever on each ball.
+            for f in [-0.22, 0.22] {
+                let cb = run.at(mid + len * f);
+                s.push(Shape::Head { base: cb, dir: stem, r: r * 1.35, depth: r * 1.35 });
+                s.push(Shape::Head { base: cb, dir: mul(stem, -1.0), r: r * 1.35, depth: r * 1.35 });
+                let st = add(cb, mul(stem, r * 1.2));
+                s.push(Shape::tube(st, add(st, mul(stem, r * 0.45)), (r * 0.16).max(0.006)));
+                let lever = run.u;
+                s.push(Shape::Cuboid { centre: add(add(st, mul(stem, r * 0.5)), mul(lever, f.signum() * r * 1.4)), axes: [lever, stem, side], half: [r * 1.5, (r * 0.07).max(0.004), (r * 0.15).max(0.007)] });
+            }
+            s.push(Shape::Cuboid { centre: c, axes: ax, half: [len * 0.12, r * 1.15, r * 1.15] });
+            let bl = add(c, mul(side, r * 1.15));
+            s.push(Shape::tube(bl, add(bl, mul(side, r * 0.6)), (r * 0.18).max(0.008)));
+            s.push(Shape::Cuboid { centre: add(bl, mul(side, r * 0.75)), axes: [side, stem, run.u], half: [r * 0.15, (r * 0.25).max(0.012), (r * 0.25).max(0.012)] });
         }
         ItemKind::Check => {
             // A swing check: the body, and its bolted cover on top.
@@ -926,6 +954,13 @@ fn valve_shapes(run: &Run, k: ItemKind, v0: f64, len: f64, d: &Dimens, want: P3)
             s.push(Shape::Head { base: at(-r * 0.9), dir: mul(stem, -1.0), r: r * 1.35, depth: r * 0.4 });
             s.push(Shape::tube(at(r * 1.1), at(r * 1.35), r * 1.55));
             s.push(Shape::Head { base: at(r * 1.35), dir: stem, r: r * 1.2, depth: r * 0.35 });
+        }
+        ItemKind::Butterfly if act != Actuator::None => {
+            // The disc's stem, a mounting bracket and the actuator.
+            let h = (r * 2.0).max(0.11);
+            s.push(Shape::tube(add(c, mul(stem, r * 1.5)), add(c, mul(stem, h)), (r * 0.12).max(0.008)));
+            s.push(Shape::Cuboid { centre: add(c, mul(stem, h + r * 0.05)), axes: ax, half: [r * 0.4, r * 0.05, r * 0.4] });
+            actuator(&mut s, act, false, add(c, mul(stem, h + r * 0.1)), stem, side, run.u, r);
         }
         ItemKind::Butterfly => {
             // The disc's stem, a gearbox and its handwheel.
@@ -947,6 +982,50 @@ fn valve_shapes(run: &Run, k: ItemKind, v0: f64, len: f64, d: &Dimens, want: P3)
         _ => {}
     }
     s
+}
+
+/// An actuator standing on a valve at `base`, along `stem` (0.4.11). Linear (a gate or globe): a
+/// diaphragm or piston cylinder on the yoke, with a spring can on top for spring return; an
+/// electric operator is a gear housing with its motor to the side and a handwheel. Quarter turn
+/// (a ball or butterfly): a scotch-yoke housing across the stem with the cylinder to one side and,
+/// for spring return, the spring can to the other; or the electric operator. Sized from the pipe.
+#[allow(clippy::too_many_arguments)]
+fn actuator(s: &mut Vec<Shape>, act: Actuator, linear: bool, base: P3, stem: P3, side: P3, along: P3, r: f64) {
+    let ra = (r * 1.8).max(0.1);
+    let at = |h: f64, w: f64| add(add(base, mul(stem, h)), mul(side, w));
+    let ax = [along, stem, side];
+    if act == Actuator::Electric {
+        // Gear housing, the motor to one side, the handwheel to the other, the control box.
+        s.push(Shape::Cuboid { centre: at(ra * 0.45, 0.0), axes: ax, half: [ra * 0.5, ra * 0.45, ra * 0.5] });
+        s.push(Shape::tube(at(ra * 0.45, ra * 0.5), at(ra * 0.45, ra * 1.5), ra * 0.32));
+        let (u1, _) = frame(side);
+        s.push(Shape::Torus { centre: at(ra * 0.45, -ra * 0.75), axis: side, start: mul(u1, ra * 0.55), angle: std::f64::consts::TAU, r: (ra * 0.04).max(0.004) });
+        s.push(Shape::tube(at(ra * 0.45, -ra * 0.5), at(ra * 0.45, -ra * 0.75), ra * 0.06));
+        s.push(Shape::Cuboid { centre: at(ra * 1.05, 0.0), axes: ax, half: [ra * 0.3, ra * 0.15, ra * 0.3] });
+        return;
+    }
+    if linear {
+        // The stem column, the diaphragm case (two domes) or piston cylinder, and the spring can.
+        s.push(Shape::tube(base, at(ra * 0.5, 0.0), (r * 0.1).max(0.006)));
+        let c0 = ra * 0.5;
+        s.push(Shape::Head { base: at(c0 + ra * 0.3, 0.0), dir: mul(stem, -1.0), r: ra, depth: ra * 0.3 });
+        s.push(Shape::tube(at(c0 + ra * 0.3, 0.0), at(c0 + ra * 0.38, 0.0), ra * 1.04));
+        s.push(Shape::Head { base: at(c0 + ra * 0.38, 0.0), dir: stem, r: ra, depth: ra * 0.3 });
+        if act == Actuator::Spring { s.push(Shape::tube(at(c0 + ra * 0.6, 0.0), at(c0 + ra * 1.3, 0.0), ra * 0.4)); }
+        s.push(Shape::Cuboid { centre: at(c0 + ra * 0.3, ra * 1.15), axes: ax, half: [ra * 0.12, ra * 0.12, ra * 0.1] });
+    } else {
+        // The housing, the cylinder to one side, the spring can (or an end cap) to the other.
+        s.push(Shape::Cuboid { centre: at(ra * 0.4, 0.0), axes: ax, half: [ra * 0.4, ra * 0.4, ra * 0.45] });
+        s.push(Shape::tube(at(ra * 0.4, ra * 0.45), at(ra * 0.4, ra * 1.6), ra * 0.32));
+        s.push(Shape::tube(at(ra * 0.4, ra * 1.6), at(ra * 0.4, ra * 1.68), ra * 0.36));
+        if act == Actuator::Spring {
+            s.push(Shape::tube(at(ra * 0.4, -ra * 0.45), at(ra * 0.4, -ra * 1.7), ra * 0.38));
+            s.push(Shape::tube(at(ra * 0.4, -ra * 1.7), at(ra * 0.4, -ra * 1.78), ra * 0.42));
+        } else {
+            s.push(Shape::tube(at(ra * 0.4, -ra * 0.45), at(ra * 0.4, -ra * 0.6), ra * 0.36));
+        }
+        s.push(Shape::Cuboid { centre: at(ra * 0.95, 0.0), axes: ax, half: [ra * 0.15, ra * 0.12, ra * 0.12] });
+    }
 }
 
 impl Project {

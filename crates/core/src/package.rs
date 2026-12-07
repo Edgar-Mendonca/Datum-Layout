@@ -42,6 +42,7 @@ pub struct PComp { pub uid: String, pub kind: String, pub tag: String }
 pub fn kind_of(class: &str) -> Option<EquipKind> {
     let c = class.to_lowercase();
     Some(if c.contains("reciprocatingpump") || c.contains("reciprocating pump") || c.contains("plunger") || c.contains("metering") || c.contains("dosing pump") || c.contains("screw pump") || c.contains("gear pump") || c.contains("rotarypump") { EquipKind::PdPump }
+    else if c.contains("safetyvalve") || c.contains("safety valve") || c.contains("relief valve") || c.contains("reliefvalve") || c == "psv" { EquipKind::ReliefValve }
     else if c.contains("train") { EquipKind::Train }
     else if c.contains("chiller") { EquipKind::Chiller }
     else if c.contains("coolingtower") || c.contains("cooling tower") { EquipKind::CoolingTower }
@@ -77,6 +78,7 @@ pub fn item_kind(k: &str) -> Option<ItemKind> {
         "check" | "check_valve" | "checkvalve" | "swing_check_valve" => ItemKind::Check,
         "ball" | "ball_valve" | "ballvalve" => ItemKind::Ball,
         "butterfly" | "butterfly_valve" | "butterflyvalve" => ItemKind::Butterfly,
+        "dbb" | "double_block_and_bleed" | "double_block_bleed" => ItemKind::Dbb,
         "strainer" | "y_strainer" | "ystrainer" => ItemKind::Strainer,
         "reducer" | "concentric_reducer" => ItemKind::Reducer,
         "tee" => ItemKind::Tee,
@@ -88,7 +90,7 @@ pub fn item_kind(k: &str) -> Option<ItemKind> {
     })
 }
 pub fn kind_word(k: ItemKind) -> &'static str {
-    match k { ItemKind::Gate => "gate", ItemKind::Globe => "globe", ItemKind::Check => "check", ItemKind::Ball => "ball", ItemKind::Butterfly => "butterfly", ItemKind::Strainer => "strainer", ItemKind::Reducer => "reducer", ItemKind::Tee => "tee", ItemKind::Cross => "cross", ItemKind::Weldolet => "weldolet", ItemKind::Sockolet => "sockolet", ItemKind::FlangePair => "flange_pair", ItemKind::Support => "support" }
+    match k { ItemKind::Gate => "gate", ItemKind::Globe => "globe", ItemKind::Check => "check", ItemKind::Ball => "ball", ItemKind::Butterfly => "butterfly", ItemKind::Dbb => "dbb", ItemKind::Strainer => "strainer", ItemKind::Reducer => "reducer", ItemKind::Tee => "tee", ItemKind::Cross => "cross", ItemKind::Weldolet => "weldolet", ItemKind::Sockolet => "sockolet", ItemKind::FlangePair => "flange_pair", ItemKind::Support => "support" }
 }
 
 fn size(s: &str) -> Option<&'static str> {

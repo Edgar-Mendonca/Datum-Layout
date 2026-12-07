@@ -775,7 +775,8 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             let mut nozzles: Vec<_> = e.nozzles.iter().filter(|n| fresh.nozzles.iter().any(|f| f.tag == n.tag) || used(&n.tag)).cloned().collect();
             for f in &fresh.nozzles {
                 match nozzles.iter_mut().find(|n| n.tag == f.tag) {
-                    Some(n) => { n.pos = f.pos; n.dir = f.dir; n.proj = f.proj; }
+                    // (0.4.11) A relief valve's type is its size: its inlet and outlet sizes follow.
+                    Some(n) => { n.pos = f.pos; n.dir = f.dir; n.proj = f.proj; if e.kind == crate::model::EquipKind::ReliefValve { n.nps = f.nps.clone(); } }
                     None => nozzles.push(f.clone()),
                 }
             }

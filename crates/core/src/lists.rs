@@ -22,7 +22,9 @@ pub struct MtoRow { pub line: String, pub group: &'static str, pub what: String,
     /// Weight per unit (kg each, or kg/m for pipe) and in all (kg); `est`: scaled from another wall.
     pub unit_kg: Option<f64>, pub kg: Option<f64>, pub est: bool }
 #[derive(Serialize, Clone, Debug)]
-pub struct ValveRow { pub line_id: u32, pub item: u32, pub tag: String, pub kind: String, pub nps: String, pub rating: u32, pub line: String, pub at: P3, pub stem: String }
+pub struct ValveRow { pub line_id: u32, pub item: u32, pub tag: String, pub kind: String, pub nps: String, pub rating: u32, pub line: String, pub at: P3, pub stem: String,
+    /// What works it (0.4.11): empty by hand, else the actuator in words.
+    pub actuator: String }
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Lists { pub lines: Vec<LineRow>, pub equipment: Vec<EquipRow>, pub mto: Vec<MtoRow>, pub valves: Vec<ValveRow>, pub steel: Vec<SteelRow> }
 
@@ -97,8 +99,15 @@ pub fn part_kg(cat: &Catalogue, q: &Part, sched: &str, material: &str) -> Option
         "flange" => cat.rated_kg("flange_wn", &q.nps, r).map(|k| (k, false)),
         "blind" => cat.rated_kg("flange_blind", &q.nps, r).map(|k| (k, false)),
         "gate" | "globe" | "check" | "ball" | "butterfly" => cat.rated_kg(q.kind, &q.nps, r).map(|k| (k, false)),
+        // (0.4.11) Estimated: about two ball valves.
+        "dbb" => cat.rated_kg("ball", &q.nps, r).map(|k| (k * 1.8, true)),
         _ => None,
     }
+}
+
+/// A valve's actuator in words, from the code on its part (0.4.11).
+fn actuated(code: &str) -> &'static str {
+    match code { "SR" => ", with pneumatic spring-return actuator", "DA" => ", with pneumatic double-acting actuator", "EL" => ", with electric motor operator", _ => "" }
 }
 
 /// Plain words for a part in the take-off: (group, description).
@@ -121,11 +130,12 @@ fn describe(q: &Part, class: &str, sched: &str, material: &str) -> Option<(&'sta
         "blind" => ("Flanges", format!("Flange, blind, class {r}, raised face")),
         "gasket" => ("Gaskets", format!("Gasket, spiral wound, class {r}")),
         "bolts" => { let (n, d, l) = q.bolts?; ("Bolts", format!("Stud bolt set: {n} × {:.0} mm dia × {:.0} mm with nuts", d * 1000.0, l * 1000.0)) }
-        "gate" => ("Valves", format!("Gate valve, class {r}, flanged RF")),
-        "globe" => ("Valves", format!("Globe valve, class {r}, flanged RF")),
+        "gate" => ("Valves", format!("Gate valve, class {r}, flanged RF{}", actuated(&q.note))),
+        "globe" => ("Valves", format!("Globe valve, class {r}, flanged RF{}", actuated(&q.note))),
         "check" => ("Valves", format!("Check valve, swing, class {r}, flanged RF")),
-        "ball" => ("Valves", format!("Ball valve, class {r}, flanged RF")),
-        "butterfly" => ("Valves", format!("Butterfly valve, triple offset, class {r}, double flanged RF, short pattern")),
+        "ball" => ("Valves", format!("Ball valve, class {r}, flanged RF{}", actuated(&q.note))),
+        "butterfly" => ("Valves", format!("Butterfly valve, triple offset, class {r}, double flanged RF, short pattern{}", actuated(&q.note))),
+        "dbb" => ("Valves", format!("Double block-and-bleed valve, two balls and a bleed, class {r}, flanged RF")),
         "strainer" => ("Valves", format!("Strainer, Y-type, class {r}, flanged RF")),
         "support" => ("Supports", match q.note.as_str() { "ANC" => "Pipe support: anchor", "GUI" => "Pipe support: guide", "LST" => "Pipe support: line stop", _ => "Pipe support: rest (shoe)" }.to_string()),
         _ => { let _ = class; return None }
@@ -146,11 +156,11 @@ pub fn lists(p: &Project, cat: &Catalogue) -> Lists {
             *welds.entry((line, x.ports[j].nps.clone())).or_default() += 1.0;
         }
     }
-    for q in b.parts.iter().filter(|q| matches!(q.kind, "gate" | "globe" | "check" | "ball" | "butterfly" | "strainer") && q.item != 0) {
+    for q in b.parts.iter().filter(|q| matches!(q.kind, "gate" | "globe" | "check" | "ball" | "butterfly" | "strainer" | "dbb") && q.item != 0) {
         let Some(l) = p.line(q.line) else { continue };
         let it = l.items.iter().find(|i| i.id == q.item);
         let at = if q.ports.len() >= 2 { crate::parts::mul(crate::parts::add(q.ports[0].p, q.ports[1].p), 0.5) } else { q.ports.first().map(|x| x.p).unwrap_or_default() };
-        out.valves.push(ValveRow { line_id: l.id, item: q.item, tag: it.map(|i| i.tag.clone()).unwrap_or_default(), kind: q.kind.into(), nps: q.nps.clone(), rating: q.rating, line: l.number.clone(), at, stem: if q.kind == "check" || q.kind == "strainer" { String::new() } else { it.map(|i| stem_words(i.dir)).unwrap_or_default() } });
+        out.valves.push(ValveRow { line_id: l.id, item: q.item, tag: it.map(|i| i.tag.clone()).unwrap_or_default(), kind: q.kind.into(), nps: q.nps.clone(), rating: q.rating, line: l.number.clone(), at, stem: if q.kind == "check" || q.kind == "strainer" { String::new() } else { it.map(|i| stem_words(i.dir)).unwrap_or_default() }, actuator: it.filter(|i| i.kind.actuated() && i.actuator != crate::model::Actuator::None).map(|i| i.actuator.name().to_string()).unwrap_or_default() });
     }
     let mut by_line: BTreeMap<u32, Vec<&Part>> = BTreeMap::new();
     for q in b.parts.iter().filter(|q| q.line != 0) { by_line.entry(q.line).or_default().push(q); }

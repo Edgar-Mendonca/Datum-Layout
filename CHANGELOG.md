@@ -1,5 +1,32 @@
 # What's new in Datum Layout
 
+## 0.4.11 — 2026-12-07
+Actuated valves, relief valves and double block-and-bleed: the last step of the equipment library.
+
+- **Actuators:** gate, globe, ball and butterfly valves can now have an actuator instead of a handwheel or lever, chosen on the valve's card:
+  - **Pneumatic, spring return:** fails safe. Use it for shutdown and blowdown valves (SDV, BDV).
+  - **Pneumatic, double acting.**
+  - **Electric motor operator:** for motor-operated valves (MOV).
+
+  The tag gives the duty, for example SDV-101, BDV-101, MOV-101 or ROV-101.
+- **How actuated valves are drawn and handled:**
+  - A gate or globe valve gets a diaphragm case, with a spring can for spring return. A ball or butterfly valve gets a scotch-yoke housing with its cylinder, and a spring can for spring return. An electric operator has its motor, handwheel and control box.
+  - The face to face stays the valve's own.
+  - The actuator shows in the valve list, the material take-off and the piping component file.
+  - Actuated valves are worked remotely, so the access check no longer reports them out of reach.
+- **Double block-and-bleed valve** (new): two ball valves and a bleed valve between them in one flanged body, with a lever on each ball.
+  - It is about 1.6 ball valves long. This is a rule of thumb, not a table, and its weight in the take-off is marked estimated.
+  - It is allowed wherever the pipe class allows ball valves.
+  - It goes to Datum Pipe as a valve, described as a double block and bleed, and reads back as one.
+  - It is on the Fittings ribbon and in Parts › Valves.
+- **Relief valve (PSV)** (new): a spring-loaded relief valve placed like equipment, from Parts › Relief valves.
+  - The inlet faces down at its inlet elevation (on its card) and the outlet faces to the side.
+  - Route the inlet line from the vessel or line it protects, and the outlet line to the flare or vent header.
+  - Its type is its inlet and outlet size, from 1" × 2" to 8" × 10". Changing the type changes both connection sizes.
+- **Help:** a new help card explains all three.
+
+This completes the equipment library planned for 0.4. Next: the catalogue (0.5).
+
 ## 0.4.10 — 2026-12-07
 Refrigeration and cooling: the fifth step of the equipment library.
 
