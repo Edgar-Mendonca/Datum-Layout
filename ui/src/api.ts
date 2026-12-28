@@ -31,7 +31,7 @@ export const ACTUATORS: [Actuator, string][] = [["none", "None (by hand)"], ["sp
 export const ACTUATED = ["gate", "globe", "ball", "butterfly"];
 export interface Line { id: number; uid: string; number: string; nps: string; class: string; rating: number; fluid: string; insulation: number; radius: "long" | "short"; from: End; to: End; pts: V3[]; items: Item[]; area: number; fall: number }
 export interface Settings { clearance: number; nps: string; class: string; rating: number }
-export interface Project { format: number; app: string; name: string; notes: string; plant: string; unit: string; units: "SI" | "US"; plot: Plot; areas: Area[]; equipment: Equipment[]; lines: Line[]; settings: Settings; next: number; views: SavedView[]; line_list: ListedLine[]; steel: Member[]; racks: Rack[]; decks: Deck[]; stairs: Stair[] }
+export interface Project { format: number; app: string; name: string; notes: string; plant: string; unit: string; units: "SI" | "US"; plot: Plot; areas: Area[]; equipment: Equipment[]; lines: Line[]; settings: Settings; next: number; views: SavedView[]; line_list: ListedLine[]; import_notes?: string[]; steel: Member[]; racks: Rack[]; decks: Deck[]; stairs: Stair[] }
 export type MemberRole = "column" | "beam" | "brace";
 export interface Member { id: number; uid: string; tag: string; role: MemberRole; section: string; a: V3; b: V3; roll: number; area: number }
 export interface SteelRow { name: string; family: string; h: number; b: number; tw: number; tf: number; r: number; area: number; source: string }

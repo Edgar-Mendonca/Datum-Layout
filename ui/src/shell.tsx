@@ -149,7 +149,7 @@ const applyFilter = (body: HTMLElement, q: string) => {
     if (inner) (d as HTMLDetailsElement).open = true;
   });
 };
-const KIND_NAME: Record<string, string> = { clash: "Clashes", routing: "Routing", open: "Open ends", mismatch: "Mismatches", class: "Pipe class", number: "Line numbers", list: "Line list", rule: "Design rules" };
+const KIND_NAME: Record<string, string> = { clash: "Clashes", routing: "Routing", open: "Open ends", mismatch: "Mismatches", class: "Pipe class", number: "Line numbers", list: "Line list", rule: "Design rules", import: "P&ID import" };
 
 export const Tree = () => {
   const p = () => project();

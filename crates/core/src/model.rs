@@ -562,6 +562,9 @@ pub struct Project {
     pub next: u32,
     pub views: Vec<SavedView>,
     pub line_list: Vec<ListedLine>,
+    /// What the last P&ID import or routing of listed lines could not do (0.4.12): kept with the
+    /// plant and shown under Checks until the next one, so nothing is lost behind a success message.
+    pub import_notes: Vec<String>,
     /// The plant's own pipe classes: new ones, or edited copies of the catalogue's (same name: the
     /// plant's wins). They travel with the file.
     pub classes: Vec<crate::catalogue::PipeClass>,
@@ -575,7 +578,7 @@ pub struct Project {
 }
 impl Default for Project {
     fn default() -> Self {
-        Self { format: FORMAT, app: "Datum Layout".into(), name: "Plant1".into(), notes: String::new(), plant: "Plant".into(), unit: "Unit 100".into(), units: "SI".into(), plot: Plot::default(), areas: vec![], equipment: vec![], lines: vec![], settings: Settings::default(), next: 1, views: vec![], line_list: vec![], classes: vec![], steel: vec![], racks: vec![], decks: vec![], stairs: vec![] }
+        Self { format: FORMAT, app: "Datum Layout".into(), name: "Plant1".into(), notes: String::new(), plant: "Plant".into(), unit: "Unit 100".into(), units: "SI".into(), plot: Plot::default(), areas: vec![], equipment: vec![], lines: vec![], settings: Settings::default(), next: 1, views: vec![], line_list: vec![], import_notes: vec![], classes: vec![], steel: vec![], racks: vec![], decks: vec![], stairs: vec![] }
     }
 }
 
@@ -793,8 +796,10 @@ pub fn from_json(text: &str) -> Result<(Project, Vec<String>), String> {
     }
     let format = obj.get("format").and_then(|f| f.as_u64()).unwrap_or(1);
     let mut w = vec![];
+    // (0.4.12) A newer file is not opened: reading it would leave out what this version does not
+    // know, and saving would lose it.
     if format > FORMAT as u64 {
-        w.push(format!("The file was written by a newer Datum Layout (format {format}); what this version does not know was left out."));
+        return Err(format!("This file was written by a newer Datum Layout (file format {format}; this version reads up to {FORMAT}). Update Datum Layout to open it; the file was not changed."));
     }
     let mut p: Project = match serde_json::from_value(v.clone()) {
         Ok(p) => p,
@@ -811,6 +816,10 @@ pub fn from_json(text: &str) -> Result<(Project, Vec<String>), String> {
                 }
             }; }
             list!("areas", areas, "Area"); list!("equipment", equipment, "Equipment item"); list!("lines", lines, "Line");
+            // (0.4.12) Every other list too: nothing readable is dropped with a damaged neighbour.
+            list!("views", views, "Saved view"); list!("line_list", line_list, "Line list row"); list!("classes", classes, "Pipe class");
+            list!("steel", steel, "Steel member"); list!("racks", racks, "Pipe rack"); list!("decks", decks, "Deck"); list!("stairs", stairs, "Stair");
+            if let Some(x) = obj.get("import_notes") { if let Ok(v) = serde_json::from_value(x.clone()) { p.import_notes = v; } }
             p
         }
     };
@@ -845,5 +854,29 @@ mod tests {
         let w = r.normalize();
         assert!(matches!(r.lines[0].from, End::Point { .. }) && !w.is_empty());
         assert!(from_json("[1,2]").is_err() && from_json("").is_err() && from_json("{\"app\":\"Other\"}").is_err());
+    }
+
+    #[test]
+    fn a_newer_file_is_refused_and_a_damaged_one_keeps_every_readable_list() {
+        let mut p = Project::new();
+        let id = p.id();
+        p.equipment.push(Equipment { id, tag: "V-101".into(), ..Default::default() });
+        p.line_list.push(ListedLine { number: "6\"-P-1".into(), ..Default::default() });
+        p.views.push(SavedView { name: "North".into(), ..Default::default() });
+        let rid = p.id();
+        p.racks.push(Rack { id: rid, tag: "PR-1".into(), a: [0.0, 0.0, 0.0], b: [12.0, 0.0, 0.0], ..Default::default() });
+        p.import_notes.push("V-102 (Widget): no 3D shape for this class yet; place it by hand.".into());
+        p.normalize();
+        // Newer: refused with a reason; nothing is read (so nothing can be saved over it).
+        let mut v: serde_json::Value = serde_json::from_str(&to_json(&p)).unwrap();
+        v["format"] = serde_json::json!(FORMAT + 1);
+        let e = from_json(&v.to_string()).unwrap_err();
+        assert!(e.contains("newer") && e.contains("not changed"), "{e}");
+        // Damaged: one bad line, and every other list still comes through.
+        let mut v: serde_json::Value = serde_json::from_str(&to_json(&p)).unwrap();
+        v["lines"] = serde_json::json!([{ "pts": "garbage" }]);
+        let (q, w) = from_json(&v.to_string()).unwrap();
+        assert!(w.iter().any(|x| x.contains("Line 1")), "{w:?}");
+        assert_eq!((q.equipment.len(), q.line_list.len(), q.views.len(), q.racks.len(), q.import_notes.len()), (1, 1, 1, 1, 1), "{w:?}");
     }
 }

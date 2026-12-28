@@ -187,9 +187,12 @@ fn a_plant_package_places_equipment_lists_lines_and_routes_them_in_the_pids_orde
     }
     assert!((d.p.lines[1].insulation - 0.04).abs() < 1e-9);
     // Only the branch is left to route by hand; nothing else differs from the P&ID.
-    let iss = list(&d);
-    assert_eq!(iss.len(), 1, "{iss:?}");
+    // (0.4.12) and the note saying so stays under Checks.
+    let all = list(&d);
+    let iss: Vec<_> = all.iter().filter(|i| i.kind == "list").collect();
+    assert_eq!(iss.len(), 1, "{all:?}");
     assert!(iss[0].text.contains("2003"));
+    assert!(all.iter().any(|i| i.kind == "import" && i.text.contains("2003") && i.text.contains("by hand")), "{all:?}");
     let b = build(&d.p, &cat);
     assert!(b.issues.iter().all(|i| i.kind != "routing"), "{:?}", b.issues);
     // A valve taken out shows as a difference in the components.

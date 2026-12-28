@@ -30,6 +30,9 @@ pub enum Op {
     SetSettings(Settings),
     /// A new equipment item of a kind, its base at `pos`, with the next free tag.
     AddEquipment { kind: EquipKind, pos: P3 },
+    /// (0.4.12) A new equipment item at the nearest free spot to the plot's middle, by the real
+    /// footprints of it and of what is there (beyond the plot's edge rather than on top of another).
+    PlaceEquipment { kind: EquipKind },
     SetEquipment(Equipment),
     AddArea(Area),
     SetArea(Area),
@@ -429,6 +432,41 @@ fn pass_along(pts: &mut [P3], delta: P3, move_last: bool, min_len: f64) -> P3 {
 }
 
 /// One edit, applied straight to a project (no undo step): for building several edits as one.
+/// An item's footprint on plan at `pos` (its body and nozzles, as drawn).
+fn footprint(e: &crate::model::Equipment, cat: &Catalogue) -> ([f64; 2], [f64; 2]) {
+    let (body, noz) = equipment::shapes(e, cat);
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for s in body.iter().chain(noz.iter().flat_map(|n| n.shapes.iter())) {
+        let (a, b) = s.aabb();
+        for k in 0..2 { lo[k] = lo[k].min(a[k]); hi[k] = hi[k].max(b[k]); }
+    }
+    if !lo[0].is_finite() { let q = e.pos; return ([q[0] - 1.0, q[1] - 1.0], [q[0] + 1.0, q[1] + 1.0]); }
+    (lo, hi)
+}
+
+/// The nearest free spot to the plot's middle for a new item (0.4.12): rings outward on a 1 m
+/// grid; free where its footprint, grown by 1.5 m, meets no other item's. Never on top of one:
+/// past the plot's edge if the plot is full.
+pub fn free_spot(p: &Project, cat: &Catalogue, e: &crate::model::Equipment) -> P3 {
+    const GAP: f64 = 1.5;
+    let others: Vec<_> = p.equipment.iter().map(|q| footprint(q, cat)).collect();
+    let mut me = e.clone();
+    me.pos = [0.0, 0.0, p.plot.ground];
+    let (lo, hi) = footprint(&me, cat);
+    let (cx, cy) = (((p.plot.e[0] + p.plot.e[1]) / 2.0).round(), ((p.plot.n[0] + p.plot.n[1]) / 2.0).round());
+    let free = |x: f64, y: f64| others.iter().all(|(a, b)| lo[0] + x - GAP > b[0] || hi[0] + x + GAP < a[0] || lo[1] + y - GAP > b[1] || hi[1] + y + GAP < a[1]);
+    for r in 0..400 {
+        let r = r as f64;
+        let n = if r == 0.0 { 1 } else { (r * 8.0) as usize };
+        for k in 0..n {
+            let a = k as f64 * std::f64::consts::TAU / n as f64;
+            let (x, y) = ((cx + r * a.cos()).round(), (cy + r * a.sin()).round());
+            if free(x, y) { return [x, y, p.plot.ground]; }
+        }
+    }
+    [cx, cy, p.plot.ground]
+}
+
 pub fn apply_op(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Result<(), String> {
     apply(p, op, cat, created)?;
     follow_ends(p, cat);
@@ -625,6 +663,14 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
             let mut e = equipment::new(kind, &tag);
             e.id = p.id();
             e.pos = pos;
+            created.push(e.id);
+            p.equipment.push(e);
+        }
+        Op::PlaceEquipment { kind } => {
+            let tag = next_tag(p, kind);
+            let mut e = equipment::new(kind, &tag);
+            e.id = p.id();
+            e.pos = free_spot(p, cat, &e);
             created.push(e.id);
             p.equipment.push(e);
         }
@@ -1142,9 +1188,10 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
         }
         Op::ImportPackage { json } => {
             let pk = crate::package::read(&json)?;
-            crate::package::import(p, &pk, created)?;
+            // (0.4.12) What it could not do stays with the plant, under Checks.
+            p.import_notes = crate::package::import(p, &pk, created)?.warnings;
         }
-        Op::RouteListed { numbers } => { crate::package::route_listed(p, cat, &numbers, created)?; }
+        Op::RouteListed { numbers } => { p.import_notes = crate::package::route_listed(p, cat, &numbers, created)?; }
         Op::ImportLineList { csv } => {
             let (rows, _) = read_line_list(&csv)?;
             p.line_list = rows;

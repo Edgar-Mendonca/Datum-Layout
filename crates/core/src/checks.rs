@@ -260,7 +260,8 @@ pub fn same_line(a: &str, b: &str) -> bool {
 /// model, lines in the model but not on the list, and lines whose size, class, rating, fluid or
 /// insulation differ.
 pub fn line_list_issues(p: &Project) -> Vec<Issue> {
-    let mut out = vec![];
+    // (0.4.12) What the last P&ID import could not do, until the next one.
+    let mut out: Vec<Issue> = p.import_notes.iter().map(|t| Issue { kind: "import", text: t.clone(), ..Default::default() }).collect();
     if p.line_list.is_empty() { return out; }
     let centre = [(p.plot.e[0] + p.plot.e[1]) / 2.0, (p.plot.n[0] + p.plot.n[1]) / 2.0, p.plot.ground];
     for r in &p.line_list {
@@ -335,11 +336,17 @@ fn solids(s: &Shape) -> Vec<Solid> {
     }
 }
 
-fn gap(a: &Solid, b: &Solid) -> f64 {
+/// The gap between two boxes (0 where they touch or overlap).
+fn box_gap(a: (P3, P3), b: (P3, P3)) -> f64 {
+    let d: Vec<f64> = (0..3).map(|k| (b.0[k] - a.1[k]).max(a.0[k] - b.1[k]).max(0.0)).collect();
+    (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+}
+
+fn gap(a: &Solid, b: &Solid) -> Option<f64> {
     let id = Pose::IDENTITY;
     let (pa, sa): (&Pose, &dyn parry3d_f64::shape::Shape) = match a { Solid::Hull(h) => (&id, h), Solid::Box(c, p) => (p, c) };
     let (pb, sb): (&Pose, &dyn parry3d_f64::shape::Shape) = match b { Solid::Hull(h) => (&id, h), Solid::Box(c, p) => (p, c) };
-    parry3d_f64::query::distance(pa, sa, pb, sb).map(|d| d.distance).unwrap_or(f64::INFINITY)
+    parry3d_f64::query::distance(pa, sa, pb, sb).ok().map(|d| d.distance).filter(|d| d.is_finite())
 }
 
 /// Parts that may touch: the same part, parts joined port to port or through one part between
@@ -406,7 +413,8 @@ pub fn clashes(p: &Project, b: &Built) -> Vec<Issue> {
             let (qi, qj) = (&b.parts[i], &b.parts[j]);
             let (si, sj) = (structure(qi), structure(qj));
             if si && sj { continue; }
-            if qi.line == 0 && qj.line == 0 && !(si || sj) { continue; }
+            // (0.4.12) Equipment against other equipment too; never an item against its own parts.
+            if qi.line == 0 && qj.line == 0 && !(si || sj) && (qi.equip == 0 || qi.equip == qj.equip) { continue; }
             // An item's own platform against the item and its nozzles.
             if (si || sj) && qi.line == 0 && qj.line == 0 && qi.equip != 0 && qi.equip == qj.equip { continue; }
             // A support bears on the steel under it.
@@ -422,10 +430,13 @@ pub fn clashes(p: &Project, b: &Built) -> Vec<Issue> {
             for (alo, ahi, a) in &solid_cache[&i] {
                 for (blo, bhi, s) in &solid_cache[&j] {
                     if (0..3).any(|k| blo[k] > ahi[k] + c || alo[k] > bhi[k] + c) { continue; }
-                    d = d.min(gap(a, s));
+                    // (0.4.12) Where the exact query fails, the shapes' boxes stand in: a check
+                    // that cannot be made never passes silently.
+                    d = d.min(gap(a, s).unwrap_or_else(|| box_gap((*alo, *ahi), (*blo, *bhi))));
                 }
             }
-            if d < c - 1e-9 {
+            // (0.4.12) Touching or overlapping is a hard clash whatever the clearance.
+            if d < c - 1e-9 || d <= 1e-6 {
                 // One finding per pair of runs or components.
                 let key = |q: &Part| (q.line, q.equip, if q.item != 0 { -(q.item as i64) } else { q.seg as i64 });
                 let (ka, kb) = (key(qi), key(qj));
@@ -441,12 +452,13 @@ pub fn clashes(p: &Project, b: &Built) -> Vec<Issue> {
         let (qi, qj) = (&b.parts[i], &b.parts[j]);
         // The pipe (or the equipment) first, the structure second.
         let (qi, qj) = if qi.line == 0 && (qj.line != 0 || structure(qi)) { (qj, qi) } else { (qi, qj) };
-        let kind = match (qi.line != 0, structure(qj), qj.line != 0) { (true, true, _) => "Pipe–steel", (false, true, _) => "Equipment–steel", (true, false, false) => "Pipe–equipment", _ => "Pipe–pipe" };
+        let kind = match (qi.line != 0, structure(qj), qj.line != 0) { (true, true, _) => "Pipe–steel", (false, true, _) => "Equipment–steel", (true, false, false) => "Pipe–equipment", (false, false, false) => "Equipment–equipment", _ => "Pipe–pipe" };
         let (bi, bj) = (boxes[i], boxes[j]);
         let mid = |k: usize| (bi.0[k].max(bj.0[k]) + bi.1[k].min(bj.1[k])) / 2.0;
         let pt = [mid(0), mid(1), mid(2)];
-        let how = if d <= 1e-6 { "overlap".to_string() } else { format!("are {} apart", mm(d)) };
-        out.push(Issue { kind: "clash", text: format!("{kind}: {} and {} {how} (clearance {}).", label(p, qi), label(p, qj), mm(c)), at: pt, line: qi.line, item: qi.item, equip: qj.equip, line2: qj.line, item2: qj.item });
+        // A hard clash (they touch or overlap) is told apart from a clearance one.
+        let text = if d <= 1e-6 { format!("{kind}: {} and {} overlap (a hard clash).", label(p, qi), label(p, qj)) } else { format!("{kind}: {} and {} are {} apart (clearance {}).", label(p, qi), label(p, qj), mm(d), mm(c)) };
+        out.push(Issue { kind: "clash", text, at: pt, line: qi.line, item: qi.item, equip: qj.equip, line2: qj.line, item2: qj.item });
     }
     out
 }
@@ -460,9 +472,9 @@ mod tests {
         let a = solids(&Shape::tube([0.0, 0.0, 0.0], [2.0, 0.0, 0.0], 0.1));
         let b = solids(&Shape::tube([1.0, -1.0, 0.35], [1.0, 1.0, 0.35], 0.1));
         // Centre lines 0.35 apart, radii 0.1: gap 0.15 (polygonal hulls are a little inside).
-        let d = gap(&a[0], &b[0]);
+        let d = gap(&a[0], &b[0]).unwrap();
         assert!((d - 0.15).abs() < 0.002, "{d}");
         let c = solids(&Shape::Cuboid { centre: [1.0, 0.0, 1.0], axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], half: [0.5, 0.5, 0.5] });
-        assert!((gap(&a[0], &c[0]) - 0.4).abs() < 0.002);
+        assert!((gap(&a[0], &c[0]).unwrap() - 0.4).abs() < 0.002);
     }
 }

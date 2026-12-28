@@ -159,7 +159,7 @@ pub fn import(p: &mut Project, pk: &Package, created: &mut Vec<u32>) -> Result<R
                 }
             };
             if let Some(s) = nps { n.nps = s.into(); }
-            if RATINGS.contains(&pn.rating) { n.rating = pn.rating; }
+            if RATINGS.contains(&pn.rating) { n.rating = pn.rating; } else if pn.rating != 0 { r.warnings.push(format!("{} nozzle {}: rating class {} is not a standard class; it was left at {}.", pe.tag, pn.tag, pn.rating, n.rating)); }
             if !pn.service.is_empty() { n.service = pn.service.clone(); }
         }
     }
@@ -171,6 +171,8 @@ pub fn import(p: &mut Project, pk: &Package, created: &mut Vec<u32>) -> Result<R
             match item_kind(&c.kind) { Some(k) => comps.push(kind_word(k).to_string()), None => r.warnings.push(format!("Line {}: component \"{}\" has no 3D part yet.", pl.number, c.kind)) }
         }
         let end = |e: &PEnd| if !e.equipment.is_empty() { format!("{} / {}", e.equipment, e.nozzle) } else if !e.line.is_empty() { format!("Branch of {}", e.line) } else { "Open end".into() };
+        if pl.rating != 0 && !RATINGS.contains(&pl.rating) { r.warnings.push(format!("Line {}: rating class {} is not a standard class; it was left blank.", pl.number, pl.rating)); }
+        if !pl.nps.is_empty() && size(&pl.nps).is_none() { r.warnings.push(format!("Line {}: size \"{}\" not read; it was left blank.", pl.number, pl.nps)); }
         let row = ListedLine {
             number: pl.number.clone(), nps: size(&pl.nps).unwrap_or("").into(), class: pl.class.clone(), rating: if RATINGS.contains(&pl.rating) { pl.rating } else { 0 },
             fluid: pl.fluid.clone(), insulation: (pl.insulation_mm.max(0.0) / 1000.0).min(1.0), from: end(&pl.from), to: end(&pl.to), notes: pl.notes.clone(),
@@ -222,7 +224,7 @@ pub fn route_listed(p: &mut Project, cat: &Catalogue, numbers: &[String], create
             *pts.last().unwrap_or(&[0.0; 3])
         };
         for (k, c) in r.components.iter().enumerate() {
-            let Some(kind) = item_kind(c) else { continue };
+            let Some(kind) = item_kind(c) else { notes.push(format!("{}: the {} has no 3D part yet; add it by hand.", r.number, c.replace('_', " "))); continue };
             let at = point_at(total * (k as f64 + 1.0) / (n as f64 + 1.0));
             let op = Op::Drop { line: lid, kind, at, dir: [0.0, 0.0, 0.0], nps2: String::new() };
             if let Err(e) = apply_op(p, op, cat, &mut vec![]) { notes.push(format!("{}: the {} could not be placed ({e}); add it by hand.", r.number, c.replace('_', " "))); }

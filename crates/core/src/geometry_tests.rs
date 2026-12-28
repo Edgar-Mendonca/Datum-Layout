@@ -1186,3 +1186,59 @@ fn a_relief_valve_takes_its_inlet_from_below_and_its_outlet_to_the_side() {
     d.apply(Op::AutoRoute { from: RouteEnd::Nozzle { equip: v, nozzle: top }, to: RouteEnd::Nozzle { equip: k, nozzle: "IN".into() }, nps: None }, &cat).unwrap();
     assert!(d.p.lines.iter().any(|l| matches!(&l.to, End::Nozzle { equip, nozzle } if *equip == k && nozzle == "IN")));
 }
+
+#[test]
+fn equipment_against_equipment_and_hard_clashes_at_any_clearance_are_found() {
+    let cat = Catalogue::builtin();
+    let clashes = |p: &Project| crate::checks::clashes(p, &build(p, &cat));
+    // Two vessels on the same spot: a hard clash between equipment, whatever the clearance.
+    let mut d = Doc::new(Project::new());
+    let a = d.apply(Op::AddEquipment { kind: EquipKind::VerticalVessel, pos: [5.0, 5.0, 0.0] }, &cat).unwrap()[0];
+    let b = d.apply(Op::AddEquipment { kind: EquipKind::VerticalVessel, pos: [5.5, 5.0, 0.0] }, &cat).unwrap()[0];
+    for c in [0.0, 0.05] {
+        d.p.settings.clearance = c;
+        let found = clashes(&d.p);
+        assert!(found.iter().any(|i| i.text.starts_with("Equipment–equipment") && i.text.contains("hard clash")), "clearance {c}: {found:?}");
+    }
+    // Apart by 50 mm with 60 mm wanted: a clearance finding with the real gap, not a hard one.
+    let r = d.p.equip(a).unwrap().dims.d / 2.0;
+    let skirt = r + 0.12; // the base ring stands out past the shell
+    if let Some(e) = d.p.equipment.iter_mut().find(|e| e.id == b) { e.pos = [5.0 + 2.0 * skirt + 0.05, 5.0, 0.0]; }
+    d.p.settings.clearance = 0.06;
+    let found = clashes(&d.p);
+    let f = found.iter().find(|i| i.text.starts_with("Equipment–equipment")).unwrap_or_else(|| panic!("{found:?}"));
+    assert!(f.text.contains("50 mm apart") && !f.text.contains("hard"), "{}", f.text);
+    // Far apart: nothing; an item never clashes with its own nozzles or platforms.
+    if let Some(e) = d.p.equipment.iter_mut().find(|e| e.id == b) { e.pos = [25.0, 5.0, 0.0]; }
+    d.p.settings.clearance = 0.0;
+    assert!(clashes(&d.p).is_empty(), "{:?}", clashes(&d.p));
+    // Two pipes crossing through each other, with no clearance asked: still a hard clash.
+    let mut p = line("6", vec![[0.0, 5.0, 3.0], [10.0, 5.0, 3.0]], vec![]);
+    p.lines.push(Line { id: 50, number: "6\"-P-2-CS1".into(), nps: "6".into(), pts: vec![[5.0, 0.0, 3.0], [5.0, 10.0, 3.0]], ..Default::default() });
+    p.normalize();
+    p.settings.clearance = 0.0;
+    let found = clashes(&p);
+    assert!(found.iter().any(|i| i.text.starts_with("Pipe–pipe") && i.text.contains("hard clash")), "{found:?}");
+}
+
+#[test]
+fn the_example_plants_have_no_equipment_on_top_of_equipment() {
+    let cat = Catalogue::builtin();
+    for ex in crate::examples::list() {
+        let p = crate::examples::get(ex.id).unwrap();
+        let found: Vec<_> = crate::checks::clashes(&p, &build(&p, &cat)).into_iter().filter(|i| i.text.starts_with("Equipment–equipment")).collect();
+        assert!(found.is_empty(), "{}: {:?}", ex.id, found.iter().map(|i| &i.text).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn every_kind_placed_at_a_free_spot_clashes_with_nothing() {
+    // (0.4.12) A double-click places by real footprints: all 25 kinds, then all again, and no
+    // item stands on another even when the plot is full.
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(Project::new());
+    for _ in 0..2 { for k in EquipKind::ALL { d.apply(Op::PlaceEquipment { kind: k }, &cat).unwrap(); } }
+    assert_eq!(d.p.equipment.len(), 2 * EquipKind::ALL.len());
+    let found: Vec<_> = crate::checks::clashes(&d.p, &build(&d.p, &cat)).into_iter().map(|i| i.text).collect();
+    assert!(found.is_empty(), "{found:?}");
+}

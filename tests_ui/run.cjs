@@ -277,6 +277,8 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   check("Route Listed Lines routes the nozzle-to-nozzle lines with their components", st.p.lines.length === 2 && st.p.lines.every(l => l.items.length === 2), JSON.stringify(st.p.lines.map(l => [l.number, l.items.length])));
   check("only the branch is left, and nothing else differs from the P&ID", st.issues.filter(i => i.kind === "list").length === 1 && st.issues.some(i => i.kind === "list" && i.text.includes("2003")), JSON.stringify(st.issues.filter(i => i.kind === "list").map(i => i.text)));
   if (shots) { await p.keyboard.press("Escape"); await p.keyboard.press("f"); await settle(500); await shot("from-pid"); }
+  // (0.4.12) What Route Listed Lines could not do stays under Checks, named, after the toast.
+  check("what the P&ID import could not do stays under Checks", st.issues.some(i => i.kind === "import" && i.text.includes("2003")) && (await p.textContent(".tree")).includes("P&ID import"), JSON.stringify(st.issues.filter(i => i.kind === "import").map(i => i.text)));
 
   // 7j. Pipe supports (0.2.2): on the rack, placed, changed and written for Datum Pipe.
   await open("rack");

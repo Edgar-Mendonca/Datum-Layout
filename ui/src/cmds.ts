@@ -142,12 +142,15 @@ export const C = {
     if (!o) return;
     const placed = o.created.length, listed = o.p.line_list.length - (before?.line_list.length ?? 0);
     if (placed) { setPicked(o.created); setSel(null); setTimeout(fitHook, 80); }
-    toast(`Plant package read: ${placed} equipment item${placed === 1 ? "" : "s"} placed${listed > 0 ? `, ${listed} line${listed === 1 ? "" : "s"} listed` : ""}. Arrange the equipment, then Route Listed Lines.`, true);
+    // (0.4.12) What it could not do is never hidden behind the count: it stays under Checks.
+    const notes = o.p.import_notes?.length ?? 0;
+    toast(`Plant package read: ${placed} equipment item${placed === 1 ? "" : "s"} placed${listed > 0 ? `, ${listed} line${listed === 1 ? "" : "s"} listed` : ""}.${notes ? ` ${notes} thing${notes === 1 ? "" : "s"} it could not do ${notes === 1 ? "is" : "are"} under Checks.` : ""} Arrange the equipment, then Route Listed Lines.`, true);
+    if (notes) setBottom("checks");
   },
   /** Routes the listed lines not yet in the model, nozzle to nozzle, with their components in the P&ID's order. */
   routeListed: async () => {
     const o = await act({ RouteListed: { numbers: [] } });
-    if (o?.created.length) { setPicked(o.created); setSel(null); const left = o.issues.filter(i => i.kind === "list" && i.text.includes("not in the model")).length; toast(`${o.created.length} line${o.created.length === 1 ? "" : "s"} routed with their components in the P&ID's order.${left ? ` ${left} left to route by hand (branches or open ends): see Checks.` : ""}`, true); if (left) setBottom("checks"); }
+    if (o?.created.length) { setPicked(o.created); setSel(null); const left = o.issues.filter(i => i.kind === "list" && i.text.includes("not in the model")).length, notes = o.p.import_notes?.length ?? 0; toast(`${o.created.length} line${o.created.length === 1 ? "" : "s"} routed with their components in the P&ID's order.${left ? ` ${left} left to route by hand (branches or open ends): see Checks.` : ""}${notes ? ` ${notes} note${notes === 1 ? "" : "s"} under Checks.` : ""}`, true); if (left || notes) setBottom("checks"); }
   },
   importPcf: async () => {
     const t = await pickText(".pcf,.txt"); if (t == null) return;

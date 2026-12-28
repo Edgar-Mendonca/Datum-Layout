@@ -129,23 +129,21 @@
         "Skids: lube oil console, seal gas panel, dosing, instrument air, nitrogen, fuel gas conditioning and metering (0.4.9)",
         "Refrigeration and cooling: chillers, cooling towers, refrigerant receivers, hairpin, double-pipe and plate-fin exchangers (0.4.10)",
         "Actuated valves (shutdown, blowdown, motor- and remote-operated), double block-and-bleed and relief valves (0.4.11)",
-        "Compressors (centrifugal, integrally geared, screw, reciprocating), motors, turbines and gearboxes, and positive-displacement pumps",
-        "Machinery trains: driver, gearbox and machine on one baseplate",
-        "Skids: lube oil consoles, seal gas panels, dosing, instrument air, nitrogen, fuel gas and metering",
-        "Refrigeration and cooling: chillers, refrigerant receivers, cooling towers, double-pipe and plate-fin coolers",
-        "Actuated valves (SDV, BDV, MOV, ROV), relief valves and double block-and-bleed"
+        "Checks you can trust: equipment against equipment, hard clashes at any clearance, P&ID import notes kept under Checks (0.4.12)",
+        "Identity: valves keep their P&ID tag and id, lines keep theirs when renumbered (0.4.13)",
+        "glTF with the plant's structure, each item carrying its tag and id (0.4.14)"
       ]
     },
     {
       "v": "0.5",
-      "title": "Catalogue",
+      "title": "Vendor 3D models",
       "when": "Next",
       "items": [
-        "More valve weights",
-        "Spectacle blinds, spades and spacers",
-        "Control and relief valves",
-        "In-line instruments",
-        "Small-bore fittings"
+        "Bring in a vendor's model as GLB, STL or OBJ, with its units and orientation confirmed",
+        "Pick its nozzles on the model, so lines route to it",
+        "The model file kept with the plant",
+        "STEP models, through Datum Mesh",
+        "Catalogue additions (blinds, instruments, small bore) alongside, when a project needs them"
       ]
     },
     {

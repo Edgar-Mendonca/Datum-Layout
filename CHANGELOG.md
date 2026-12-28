@@ -1,5 +1,29 @@
 # What's new in Datum Layout
 
+## 0.4.12 — 2026-12-28
+Checks you can trust. Fixes for findings from a review of 0.4.11: the checks could say "clean" when they were not.
+
+- **Clashes:**
+  - **Equipment against equipment** is now checked. Two items on top of each other were never reported before. An item is never a clash with its own nozzles or platforms.
+  - **Hard clashes at any clearance:** two parts that touch or overlap are a hard clash, even with the clearance set to 0. A hard clash is worded apart from a clearance finding, which gives the real gap.
+  - **No silent passes:** where a shape cannot be measured exactly, its box is used instead.
+- **P&ID import:** what a plant package import or Route Listed Lines could not do is now kept with the plant and shown under Checks › P&ID import, until the next import. This covers:
+  - a class with no 3D shape;
+  - a nozzle added on top of an item;
+  - a size or rating not read;
+  - a component with no 3D part;
+  - a line left to route by hand.
+
+  It was lost behind the success message before. Non-standard ratings and unread line sizes are now reported too.
+- **Placing by double-click:** an item now goes to the nearest free spot by its real footprint, and past the edge of the plot rather than on top of another item. Long items such as trains and cooling towers were sometimes placed overlapping.
+- **Files:**
+  - A file from a newer version of Datum Layout is refused with a clear message. Before, it was opened with what this version did not know left out, and saving lost it.
+  - A damaged file now keeps every list it can read: saved views, line list, pipe classes, steel, racks, decks and stairs, as well as equipment and lines.
+- **Exchange proof:** Datum Pipe is pinned to a known version, so the test changes only when we move the pin.
+- **Help:** the Clearance help card explains hard and clearance clashes.
+
+Next: identity (0.4.13). A valve keeps its P&ID tag and id, and a line keeps its id when renumbered.
+
 ## 0.4.11 — 2026-12-07
 Actuated valves, relief valves and double block-and-bleed: the last step of the equipment library.
 

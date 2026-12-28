@@ -53,7 +53,23 @@ project assets stay private (a template pack on their PC), never in this reposit
 | 0.4.10 | Refrigeration and cooling: chillers, refrigerant receivers and economisers, cooling towers, double-pipe, hairpin and plate-fin coolers |
 | 0.4.11 | Actuated valves (SDV, BDV, MOV, ROV), relief valves with inlet and outlet, double block-and-bleed |
 
-## 0.5.x Catalogue gaps (only with manufacturers' data)
+## Revised after the 0.4.11 review (agreed 2026-12-28)
+
+An outside review of 0.4.11 found that the checks could say "clean" when they were not (equipment
+never checked against equipment, overlaps missed at zero clearance, P&ID import notes lost), and
+that the next value is trust, identity and real vendor models rather than more drawn shapes. The
+order from here:
+
+| Step | What |
+| --- | --- |
+| 0.4.12 | Trust fixes: equipment–equipment clashes; hard clashes at any clearance; an unmeasurable shape never a silent pass; P&ID import notes kept under Checks; double-click places by real footprints; newer files refused, damaged files keep every readable list; Datum Pipe pinned in the exchange proof |
+| 0.4.13 | Identity: a valve keeps its P&ID tag and id; matching by id first, with conflicts shown; a line keeps its id when renumbered; the P&ID comparison checks each line's end nozzles and valve tags |
+| 0.4.14 | glTF with the plant's structure: items grouped by area and equipment, each node carrying its tag and id |
+| 0.5.x | Vendor 3D models: GLB, STL and OBJ in, units and orientation confirmed, nozzles picked on the model, the model file kept with the plant; then STEP through Datum Mesh |
+
+The catalogue gaps below move to a side track, done when a project needs them.
+
+## 0.5.x Catalogue gaps (only with manufacturers' data; now a side track)
 
 | Step | What |
 | --- | --- |
