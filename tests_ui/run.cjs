@@ -920,6 +920,11 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   const isGlb = async () => (await calls("save_file")).slice(-1)[0]?.data.startsWith("data:model/gltf-binary;base64,Z2xURg");
   for (let t = 0; t < 25 && !(await isGlb()); t++) await settle(200);
   check("the model exports as glTF", await isGlb());
+  // (0.4.14) …as the plant's tree, each line and item carrying its tag.
+  const glbData = Buffer.from((await calls("save_file")).slice(-1)[0].data.split(",")[1], "base64");
+  const glbDoc = JSON.parse(glbData.subarray(20, 20 + glbData.readUInt32LE(12)).toString());
+  const glbTags = glbDoc.nodes.filter(n => n.extras && ["line", "equipment"].includes(n.extras.type)).map(n => n.extras.tag);
+  check("the glTF is the plant's tree with every line and item tagged", glbDoc.nodes[glbDoc.scenes[0].nodes[0]].extras?.type === "plant" && glbTags.includes("P-101A") && glbTags.some(t => t.includes("P-1003")), JSON.stringify(glbTags));
   if (shots) {
     await open("pumps");
     await p.click(".btabs > button:has-text(\"Lines\")"); await settle(300);

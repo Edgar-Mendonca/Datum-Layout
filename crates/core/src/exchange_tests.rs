@@ -316,3 +316,38 @@ mod identity {
         assert!(list(&d).iter().any(|t| t.contains("2002") && t.contains("V-201 / N2")), "{:?}", list(&d));
     }
 }
+
+#[test]
+fn the_gltf_carries_the_plants_tree_and_each_objects_identity() {
+    // (0.4.14) The P&ID sample, routed: its items, lines and valves are named nodes with their ids.
+    use crate::doc::{Doc, Op};
+    let cat = Catalogue::builtin();
+    let mut d = Doc::new(crate::model::Project::new());
+    d.apply(Op::ImportPackage { json: include_str!("../../../docs/formats/pump-transfer.package.json").into() }, &cat).unwrap();
+    d.apply(Op::RouteListed { numbers: vec![] }, &cat).unwrap();
+    let b = build(&d.p, &cat);
+    let glb = gltf::glb(&d.p, &b, 1);
+    let (meshes, _) = gltf::verify(&glb).unwrap();
+    assert_eq!(meshes, b.parts.iter().filter(|q| !q.shapes.is_empty()).count());
+    let jl = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+    let doc: serde_json::Value = serde_json::from_slice(&glb[20..20 + jl]).unwrap();
+    let nodes = doc["nodes"].as_array().unwrap();
+    let find = |ty: &str, tag: &str| nodes.iter().find(|n| n["extras"]["type"] == ty && n["extras"]["tag"] == tag).unwrap_or_else(|| panic!("{ty} {tag}"));
+    let kids = |n: &serde_json::Value| n["children"].as_array().map(|c| c.iter().map(|i| &nodes[i.as_u64().unwrap() as usize]).collect::<Vec<_>>()).unwrap_or_default();
+    // The plant at the top, then its three groups.
+    let root = &nodes[doc["scenes"][0]["nodes"][0].as_u64().unwrap() as usize];
+    assert_eq!(root["extras"]["type"], "plant");
+    let groups: Vec<_> = kids(root).iter().map(|n| n["name"].as_str().unwrap_or("").to_string()).collect();
+    assert!(groups.contains(&"Equipment".to_string()) && groups.contains(&"Piping".to_string()), "{groups:?}");
+    // The pump: its P&ID id, its kind, and its nozzles under it.
+    let pump = find("equipment", "P-201");
+    assert_eq!((pump["extras"]["uid"].as_str(), pump["extras"]["from_pid"].as_bool()), (Some("eq-pump-0001"), Some(true)));
+    assert!(kids(pump).iter().any(|n| n["extras"]["kind"] == "nozzle" && n["extras"]["nozzle"] == "D"));
+    // The line and a valve on it: the valve's body and its flanges under the valve's node.
+    let line = find("line", "8\"-P-2001-CS1");
+    assert_eq!(line["extras"]["uid"], "ln-0001");
+    let valve = kids(line).into_iter().find(|n| n["extras"]["tag"] == "HV-2001").expect("the valve under its line");
+    assert_eq!((valve["extras"]["type"].as_str(), valve["extras"]["uid"].as_str()), (Some("component"), Some("v-0001")));
+    let under: Vec<_> = kids(valve).iter().map(|n| n["extras"]["kind"].as_str().unwrap_or("").to_string()).collect();
+    assert!(under.contains(&"gate".to_string()) && under.contains(&"flange".to_string()), "{under:?}");
+}

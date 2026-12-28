@@ -1,8 +1,14 @@
 //! glTF 2.0 export (binary .glb): every part as a named node with its own mesh, coloured by what
 //! it is, in one buffer. glTF is Y up, so the plant's (east, north, up) becomes (x, z → −north,
 //! y → up). Metres, as glTF expects.
+//!
+//! (0.4.14) The nodes form the plant's tree: the plant, then Equipment (each item, its body,
+//! nozzles and platforms), Piping (each line, its pipe and fittings, and each component with its
+//! flanges, gaskets and bolts) and Steel and access. Every item, line, component and nozzle node
+//! carries its identity in `extras` (tag, uid, kind, and whether the uid came from a P&ID), so a
+//! viewer or another program can tell which object is which.
 
-use crate::model::Project;
+use crate::model::{local_uid, Project};
 use crate::parts::Mesh;
 use crate::route::Built;
 use serde_json::json;
@@ -34,7 +40,9 @@ pub fn glb(p: &Project, b: &Built, lod: u32) -> Vec<u8> {
         k
     };
     let materials: Vec<_> = kinds.iter().map(|k| json!({ "name": k, "pbrMetallicRoughness": { "baseColorFactor": colour(k), "metallicFactor": 0.3, "roughnessFactor": 0.6 } })).collect();
-    for q in &b.parts {
+    // Each part's mesh node, by part index.
+    let mut part_node: Vec<Option<usize>> = vec![None; b.parts.len()];
+    for (pi, q) in b.parts.iter().enumerate() {
         if q.shapes.is_empty() { continue; }
         let mut m = Mesh::default();
         for s in &q.shapes { m.shape(s, seg); }
@@ -61,13 +69,81 @@ pub fn glb(p: &Project, b: &Built, lod: u32) -> Vec<u8> {
         let a = accessors.len();
         let mat = kinds.iter().position(|k| *k == q.kind).unwrap_or(0);
         meshes.push(json!({ "name": label(p, q), "primitives": [{ "attributes": { "POSITION": a - 3, "NORMAL": a - 2 }, "indices": a - 1, "material": mat, "mode": 4 }] }));
-        nodes.push(json!({ "name": label(p, q), "mesh": meshes.len() - 1 }));
+        let mut extras = json!({ "kind": q.kind });
+        if !q.nps.is_empty() { extras["nps"] = json!(q.nps); }
+        if q.kind == "nozzle" {
+            extras["nozzle"] = json!(q.note);
+            if let Some(n) = p.equip(q.equip).and_then(|e| e.nozzles.iter().find(|n| n.tag == q.note)) { extras["rating"] = json!(n.rating); extras["service"] = json!(n.service); }
+        }
+        nodes.push(json!({ "name": label(p, q), "mesh": meshes.len() - 1, "extras": extras }));
+        part_node[pi] = Some(nodes.len() - 1);
     }
+    let id_extras = |kind: &str, tag: &str, uid: &str| json!({ "type": kind, "tag": tag, "uid": uid, "from_pid": !uid.is_empty() && !local_uid(uid) });
+    let area_name = |a: u32| p.areas.iter().find(|x| x.id == a).map(|x| x.name.clone()).unwrap_or_default();
+    let group = |nodes: &mut Vec<serde_json::Value>, name: String, extras: serde_json::Value, children: Vec<usize>| -> Option<usize> {
+        if children.is_empty() { return None; }
+        nodes.push(json!({ "name": name, "children": children, "extras": extras }));
+        Some(nodes.len() - 1)
+    };
+    let parts_where = |f: &dyn Fn(&crate::route::Part) -> bool| -> Vec<usize> { b.parts.iter().enumerate().filter(|(_, q)| f(q)).filter_map(|(i, _)| part_node[i]).collect() };
+    // Equipment: each item and its parts.
+    let mut eq_nodes = vec![];
+    for e in &p.equipment {
+        let mut x = id_extras("equipment", &e.tag, &e.uid);
+        x["kind"] = json!(e.kind.name());
+        if !e.variant.is_empty() { x["variant"] = json!(e.variant); }
+        x["area"] = json!(area_name(e.area));
+        if let Some(n) = group(&mut nodes, e.tag.clone(), x, parts_where(&|q| q.line == 0 && q.equip == e.id)) { eq_nodes.push(n); }
+    }
+    // Piping: each line; its components (with their flanges) under it.
+    let mut line_nodes = vec![];
+    for l in &p.lines {
+        let mut kids = parts_where(&|q| q.line == l.id && q.item == 0);
+        for it in &l.items {
+            let mut x = id_extras("component", &it.tag, &it.uid);
+            x["kind"] = json!(it.kind.name());
+            if it.kind.actuated() && it.actuator != crate::model::Actuator::None { x["actuator"] = json!(it.actuator.name()); }
+            let name = if it.tag.is_empty() { it.kind.name().to_string() } else { format!("{} {}", it.tag, it.kind.name()) };
+            if let Some(n) = group(&mut nodes, name, x, parts_where(&|q| q.line == l.id && q.item == it.id)) { kids.push(n); }
+        }
+        let mut x = id_extras("line", &l.number, &l.uid);
+        x["nps"] = json!(l.nps); x["class"] = json!(l.class); x["rating"] = json!(l.rating); x["fluid"] = json!(l.fluid);
+        x["insulation_mm"] = json!((l.insulation * 1000.0).round()); x["area"] = json!(area_name(l.area));
+        let name = if l.number.is_empty() { format!("Line {}", l.id) } else { l.number.clone() };
+        if let Some(n) = group(&mut nodes, name, x, kids) { line_nodes.push(n); }
+    }
+    // Steel and access: members, racks, decks and stairs by their own tags.
+    let mut steel_nodes = vec![];
+    for (i, q) in b.parts.iter().enumerate() {
+        let Some(n) = part_node[i] else { continue };
+        let (tag, uid) = match q.kind {
+            "steel" => p.steel.iter().find(|m| m.id == q.item).map(|m| (m.tag.clone(), m.uid.clone())),
+            "rack" => p.racks.iter().find(|r| r.id == q.item).map(|r| (r.tag.clone(), r.uid.clone())),
+            "deck" => p.decks.iter().find(|d| d.id == q.item).map(|d| (d.tag.clone(), d.uid.clone())),
+            "stair" => p.stairs.iter().find(|s| s.id == q.item).map(|s| (s.tag.clone(), s.uid.clone())),
+            _ => continue,
+        }.unwrap_or_default();
+        let mut x = id_extras(q.kind, &tag, &uid);
+        if q.kind == "steel" { x["section"] = json!(q.note); }
+        nodes[n]["extras"] = x;
+        if !tag.is_empty() { nodes[n]["name"] = json!(tag); }
+        steel_nodes.push(n);
+    }
+    // Anything not placed above (a part of no item) stays at the plant's top.
+    let mut placed = vec![false; nodes.len()];
+    let mut top = vec![];
+    for (name, kids) in [("Equipment", eq_nodes), ("Piping", line_nodes), ("Steel and access", steel_nodes)] {
+        let mut stack = kids.clone();
+        while let Some(k) = stack.pop() { placed[k] = true; if let Some(c) = nodes[k]["children"].as_array() { stack.extend(c.iter().filter_map(|v| v.as_u64().map(|v| v as usize))); } }
+        if let Some(g) = group(&mut nodes, name.into(), json!({ "type": "group" }), kids) { top.push(g); placed.push(true); }
+    }
+    top.extend(part_node.iter().flatten().filter(|&&n| !placed[n]).copied());
+    let root = group(&mut nodes, p.name.clone(), json!({ "type": "plant", "plant": p.plant, "unit": p.unit, "app": "Datum Layout", "version": env!("CARGO_PKG_VERSION"), "axes": "metres; x east, y up, z south (plant north is -z)" }), top);
     while bin.len() % 4 != 0 { bin.push(0); }
     let mut doc = json!({
         "asset": { "version": "2.0", "generator": concat!("Datum Layout ", env!("CARGO_PKG_VERSION")), "copyright": "" },
         "scene": 0,
-        "scenes": [{ "name": p.name, "nodes": (0..nodes.len()).collect::<Vec<_>>() }],
+        "scenes": [{ "name": p.name, "nodes": root.into_iter().collect::<Vec<_>>() }],
         "nodes": nodes, "meshes": meshes, "materials": materials, "accessors": accessors, "bufferViews": views,
     });
     if !bin.is_empty() { doc["buffers"] = json!([{ "byteLength": bin.len() }]); } else if let Some(o) = doc.as_object_mut() { o.remove("bufferViews"); o.remove("accessors"); o.remove("meshes"); }
@@ -118,5 +194,16 @@ pub fn verify(glb: &[u8]) -> Result<(usize, usize), String> {
             tris += cnt / 3;
         }
     }
-    Ok((doc["nodes"].as_array().map_or(0, |n| n.len()), tris))
+    // (0.4.14) Every node is reached from the scene exactly once (a tree, no orphans or loops).
+    let nodes = doc["nodes"].as_array().cloned().unwrap_or_default();
+    let mut seen = vec![0u32; nodes.len()];
+    let mut stack: Vec<usize> = doc["scenes"][0]["nodes"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64().map(|v| v as usize)).collect()).unwrap_or_default();
+    while let Some(k) = stack.pop() {
+        let n = nodes.get(k).ok_or("a child past the nodes")?;
+        seen[k] += 1;
+        if seen[k] > 1 { return Err("a node reached twice".into()); }
+        if let Some(c) = n["children"].as_array() { stack.extend(c.iter().filter_map(|v| v.as_u64().map(|v| v as usize))); }
+    }
+    if seen.iter().any(|&s| s == 0) { return Err("a node not in the scene".into()); }
+    Ok((nodes.iter().filter(|n| n.get("mesh").is_some()).count(), tris))
 }

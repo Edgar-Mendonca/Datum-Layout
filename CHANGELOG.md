@@ -1,5 +1,23 @@
 # What's new in Datum Layout
 
+## 0.4.14 — 2026-12-28
+glTF with the plant's structure: a viewer or another program can tell which object is which.
+
+- **The glTF export is now the plant's tree:**
+  - the plant at the top;
+  - Equipment: each item, with its body, nozzles and platforms;
+  - Piping: each line, with its pipe and fittings, and each valve or component with its own flanges, gaskets and bolts;
+  - Steel and access: members, racks, decks and stairs, each by its tag.
+
+  Before, it was a flat list of parts.
+- **Each object carries its identity in the file.** Items, lines, components, nozzles and steel have their tag, id and kind, and whether the id came from the P&ID. Lines also carry size, class, rating, fluid, insulation and area. Equipment carries its type and sub-type, and actuated valves their actuator.
+- **Checked:** the Khronos glTF validator still reports no errors or warnings on every example. A new test confirms every node is reached once from the plant, and that a P&ID's tags and ids arrive in the file.
+- **Help:** the Exports help card explains both exports.
+- **Ribbon:** IFC is now marked for 0.7 instead of 0.4.
+- **CI:** the automatic checks now run on Linux and Windows. macOS was dropped because its runner kept cancelling, and the app is Windows first.
+
+Next: vendor 3D models (0.5).
+
 ## 0.4.13 — 2026-12-28
 Identity: items from a P&ID keep who they are through renames and new revisions.
 
