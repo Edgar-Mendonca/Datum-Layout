@@ -1144,7 +1144,7 @@ fn apply(p: &mut Project, op: Op, cat: &Catalogue, created: &mut Vec<u32>) -> Re
                 l.uid.clear();
                 l.number = next_number(p, &l.nps, &l.fluid, &l.class);
                 for q in &mut l.pts { *q = add(*q, delta); }
-                for it in &mut l.items { it.id = imap[&it.id]; it.uid.clear(); }
+                for it in &mut l.items { it.id = imap[&it.id]; it.uid.clear(); it.tag.clear(); }
                 for e in [&mut l.from, &mut l.to] {
                     *e = match e.clone() {
                         End::Nozzle { equip, nozzle } if emap.contains_key(&equip) => End::Nozzle { equip: emap[&equip], nozzle },

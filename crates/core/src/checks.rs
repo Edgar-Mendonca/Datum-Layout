@@ -265,7 +265,9 @@ pub fn line_list_issues(p: &Project) -> Vec<Issue> {
     if p.line_list.is_empty() { return out; }
     let centre = [(p.plot.e[0] + p.plot.e[1]) / 2.0, (p.plot.n[0] + p.plot.n[1]) / 2.0, p.plot.ground];
     for r in &p.line_list {
-        let Some(l) = p.lines.iter().find(|l| l.number == r.number).or_else(|| p.lines.iter().find(|l| same_line(&l.number, &r.number))) else {
+        // (0.4.13) By the P&ID's id first, then by number.
+        let by_uid = (!r.uid.is_empty()).then(|| p.lines.iter().find(|l| l.uid == r.uid)).flatten();
+        let Some(l) = by_uid.or_else(|| p.lines.iter().find(|l| l.number == r.number)).or_else(|| p.lines.iter().find(|l| same_line(&l.number, &r.number))) else {
             out.push(Issue { kind: "list", text: format!("Line {} is on the line list but not in the model yet.", r.number), at: centre, line: 0, item: 0, equip: 0, ..Default::default() });
             continue;
         };
@@ -282,10 +284,33 @@ pub fn line_list_issues(p: &Project) -> Vec<Issue> {
                 d.push(format!("components {} (the model has {})", words(&r.components), words(&model)));
             }
         }
+        // (0.4.13) Where it starts and ends: the list's nozzle ends must be the model line's (either
+        // way round, as a line may be drawn against the flow).
+        let end_word = |e: &End| match e {
+            End::Nozzle { equip, nozzle } => p.equip(*equip).map(|q| format!("{} / {}", q.tag, nozzle)).unwrap_or_default(),
+            End::Branch { line, .. } => p.line(*line).map(|x| format!("Branch of {}", x.number)).unwrap_or_default(),
+            End::Point { .. } => "Open end".into(),
+        };
+        let (mf, mt) = (end_word(&l.from), end_word(&l.to));
+        for (want, side) in [(&r.from, "from"), (&r.to, "to")] {
+            if want.contains(" / ") && *want != mf && *want != mt {
+                d.push(format!("{side} {want} (the model line runs {mf} to {mt})"));
+            }
+        }
+        // (0.4.13) Each tagged valve on the list is on the model line, with its tag and kind.
+        for (k, tag) in r.tags.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+            let kind = r.components.get(k).map(|s| s.replace('_', " ")).unwrap_or_default();
+            match l.items.iter().find(|i| &i.tag == tag || (r.uids.get(k).is_some_and(|u| !u.is_empty() && &i.uid == u))) {
+                None => d.push(format!("{kind} {tag} (not on the model line)")),
+                Some(i) if crate::package::kind_word(i.kind) != r.components.get(k).map(|s| s.as_str()).unwrap_or("") => d.push(format!("{tag} a {kind} (the model has a {})", i.kind.name().to_lowercase())),
+                Some(i) if &i.tag != tag => d.push(format!("{kind} tagged {tag} (the model tags it {})", if i.tag.is_empty() { "nothing".to_string() } else { i.tag.clone() })),
+                _ => {}
+            }
+        }
         if (r.insulation - l.insulation).abs() > 0.0005 { d.push(format!("insulation {:.0} mm (the model has {:.0} mm)", r.insulation * 1000.0, l.insulation * 1000.0)); }
         if !d.is_empty() { out.push(Issue { kind: "list", text: format!("Line {}: the line list says {}.", r.number, d.join(", ")), at: l.pts.first().copied().unwrap_or_default(), line: l.id, item: 0, equip: 0, ..Default::default() }); }
     }
-    for l in p.lines.iter().filter(|l| !l.number.trim().is_empty() && !p.line_list.iter().any(|r| r.number == l.number || (same_line(&l.number, &r.number) && !p.lines.iter().any(|x| x.number == r.number)))) {
+    for l in p.lines.iter().filter(|l| !l.number.trim().is_empty() && !p.line_list.iter().any(|r| (!r.uid.is_empty() && r.uid == l.uid) || r.number == l.number || (same_line(&l.number, &r.number) && !p.lines.iter().any(|x| x.number == r.number)))) {
         out.push(Issue { kind: "list", text: format!("Line {} is not on the line list.", l.number), at: l.pts.first().copied().unwrap_or_default(), line: l.id, item: 0, equip: 0, ..Default::default() });
     }
     out

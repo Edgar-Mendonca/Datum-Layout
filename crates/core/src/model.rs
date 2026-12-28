@@ -542,6 +542,10 @@ pub struct ListedLine {
     /// The components on it in flow order, as the P&ID has them (gate, check, strainer…); empty
     /// when the list does not say.
     pub components: Vec<String>,
+    /// (0.4.13) Each component's P&ID tag and id, in step with `components` ("" where none):
+    /// they go onto the valves made for them, and the comparison looks for them.
+    pub tags: Vec<String>,
+    pub uids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -580,6 +584,11 @@ impl Default for Project {
     fn default() -> Self {
         Self { format: FORMAT, app: "Datum Layout".into(), name: "Plant1".into(), notes: String::new(), plant: "Plant".into(), unit: "Unit 100".into(), units: "SI".into(), plot: Plot::default(), areas: vec![], equipment: vec![], lines: vec![], settings: Settings::default(), next: 1, views: vec![], line_list: vec![], import_notes: vec![], classes: vec![], steel: vec![], racks: vec![], decks: vec![], stairs: vec![] }
     }
+}
+
+/// Whether a uid is one this app made (`new_uid`), not one that came from a P&ID (0.4.13).
+pub fn local_uid(s: &str) -> bool {
+    s.split_once('-').is_some_and(|(h, n)| h.len() == 16 && h.chars().all(|c| c.is_ascii_hexdigit()) && !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// A uid for a new object: the project's id counter mixed with the clock, so copies of a project

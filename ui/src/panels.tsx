@@ -20,6 +20,8 @@ const dragStart = (type: "item" | "equip", kind: string) => (e: DragEvent) => {
 
 /** Where a component's dimensions are in the Library (equipment: its help). */
 const LIB_PAGE: Record<string, string> = { gate: "valves", globe: "valves", check: "valves", ball: "valves", butterfly: "valves", dbb: "valves", strainer: "valves", flange_pair: "flanges", reducer: "reducers", tee: "tees", cross: "tees", weldolet: "olets", sockolet: "olets" };
+/** (0.4.13) A uid this app made, as opposed to one from a P&ID (kept and shown on the card). */
+const LOCAL_UID = /^[0-9a-f]{16}-\d+$/;
 /** A free spot for equipment placed by a double-click: the plot's middle, stepped east past what is there. */
 const freeSpot = (kind: string): V3 => {
   const p = project()!; const { e, n, ground } = p.plot;
@@ -158,6 +160,7 @@ const EquipInsp = (p: { e: Equipment }) => {
     <nav class="itabs" role="tablist"><For each={[["general", "General"], ["nozzles", `Nozzles · ${p.e.nozzles.length}`], ...(PLATFORM_KINDS.includes(p.e.kind) ? [["platforms", `Platforms · ${(p.e.platforms ?? []).length}`]] : []), ["datasheet", "Datasheet"]] as [typeof eqTab extends () => infer T ? T : never, string][]}>{([k, l]) => <button role="tab" classList={{ on: eqTab() === k }} onClick={() => setEqTab(k)}>{l}</button>}</For></nav>
     <Show when={eqTab() === "general"}>
     <Row l="Tag"><input value={p.e.tag} onChange={e => set({ tag: e.currentTarget.value })} /></Row>
+    <Show when={p.e.uid && !LOCAL_UID.test(p.e.uid)}><Row l="P&ID id"><span class="pidid mono muted">{p.e.uid}</span></Row></Show>
     <p class="muted iwhat">{EQUIP.find(x => x[0] === p.e.kind)?.[1]} · DEXPI class {DEXPI[p.e.kind]}</p>
     <Show when={kindVariants().length}><Row l="Type" h={["pump", "inline_pump", "vertical_pump"].includes(p.e.kind) ? "pumps" : p.e.kind === "train" ? "trains" : p.e.kind === "package" ? "skids" : p.e.kind === "relief_valve" ? "actuated" : ["chiller", "cooling_tower", "exchanger", "plate_hx", "horizontal_drum"].includes(p.e.kind) ? "cooling" : "machinery"}><select class="eqvariant" onChange={e => act({ SetVariant: { equip: p.e.id, variant: e.currentTarget.value } })}>
       <For each={kindVariants()}>{([c, l]) => <option value={c} selected={(p.e.variant || kindVariants()[0][0]) === c}>{l}</option>}</For>
@@ -345,6 +348,7 @@ const ItemInsp = (p: { l: Line; id: number }) => {
     <Show when={it()}>{x => <>
       <p class="iwhat"><b>{x().kind === "reducer" && x().flat && x().flat !== "none" ? `Eccentric reducer, flat ${x().flat === "top" ? "on top" : "at the bottom"}` : ITEMS.find(k => k[0] === x().kind)?.[1]}</b> on <a href="#" onClick={e => { e.preventDefault(); setSel({ kind: "line", id: p.l.id }); }}>{p.l.number || "the line"}</a></p>
       <Row l="Tag"><input value={x().tag} placeholder="e.g. HV-101" onChange={e => act({ SetItem: { line: p.l.id, item: { ...x(), tag: e.currentTarget.value } } })} /></Row>
+      <Show when={x().uid && !LOCAL_UID.test(x().uid)}><Row l="P&ID id"><span class="pidid mono muted">{x().uid}</span></Row></Show>
       <Row l="Distance from the start of its run" h="move"><NumIn q="len" v={x().at} set={v => act({ SetItem: { line: p.l.id, item: { ...x(), at: v } } })} /></Row>
       <Show when={x().kind === "reducer"}><Row l="Size after it"><SizeSel v={x().nps2 || p.l.nps} set={s => act({ SetItem: { line: p.l.id, item: { ...x(), nps2: s } } })} /></Row>
         <Row l="Flat side" h="eccentric"><select class="flatside" onChange={e => act({ SetEccentric: { line: p.l.id, item: x().id, flat: e.currentTarget.value } })}><For each={[["none", "Concentric (no flat side)"], ["top", "Eccentric, flat on top"], ["bottom", "Eccentric, flat at the bottom"]]}>{([k, l]) => <option value={k} selected={(x().flat ?? "none") === k}>{l}</option>}</For></select></Row></Show>

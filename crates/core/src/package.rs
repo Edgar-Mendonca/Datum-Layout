@@ -119,7 +119,22 @@ pub fn import(p: &mut Project, pk: &Package, created: &mut Vec<u32>) -> Result<R
     for e in &p.equipment { x = x.max(e.pos[0] + 6.0); }
     for pe in &pk.equipment {
         if pe.tag.trim().is_empty() { r.warnings.push("An equipment item without a tag was left out.".into()); continue; }
-        let existing = p.equipment.iter().position(|e| e.tag == pe.tag || (!pe.uid.is_empty() && e.uid == pe.uid));
+        // (0.4.13) By the P&ID's id first: a renamed item keeps its place and lines. By tag only
+        // when that item is not already bound to another P&ID object.
+        let by_uid = if pe.uid.is_empty() { None } else { p.equipment.iter().position(|e| e.uid == pe.uid) };
+        let by_tag = p.equipment.iter().position(|e| e.tag == pe.tag);
+        let existing = match (by_uid, by_tag) {
+            (Some(i), Some(j)) if i != j => { r.warnings.push(format!("{}: the P&ID renames {} to {}, but {} is already another item; both left as they are. Rename one, then import again.", pe.tag, p.equipment[i].tag, pe.tag, pe.tag)); continue }
+            (Some(i), _) => {
+                if p.equipment[i].tag != pe.tag { r.warnings.push(format!("{} was renamed {} on the P&ID; the model item was renamed, keeping its place and lines.", p.equipment[i].tag, pe.tag)); p.equipment[i].tag = pe.tag.clone(); }
+                Some(i)
+            }
+            (None, Some(j)) if !pe.uid.is_empty() && !crate::model::local_uid(&p.equipment[j].uid) => {
+                r.warnings.push(format!("{}: the P&ID has a new object with this tag, but the model's {} belongs to another P&ID object; it was left as it is. Check the tags on the P&ID.", pe.tag, pe.tag));
+                continue
+            }
+            (None, j) => j,
+        };
         let idx = match existing {
             Some(i) => { r.updated.push(pe.tag.clone()); i }
             None => {
@@ -166,9 +181,12 @@ pub fn import(p: &mut Project, pk: &Package, created: &mut Vec<u32>) -> Result<R
     // Lines: onto the line list (replacing a listed line of the same number).
     for pl in &pk.lines {
         if pl.number.trim().is_empty() { r.warnings.push("A line without a number was left out.".into()); continue; }
-        let mut comps = vec![];
+        let (mut comps, mut tags, mut uids) = (vec![], vec![], vec![]);
         for c in &pl.components {
-            match item_kind(&c.kind) { Some(k) => comps.push(kind_word(k).to_string()), None => r.warnings.push(format!("Line {}: component \"{}\" has no 3D part yet.", pl.number, c.kind)) }
+            match item_kind(&c.kind) {
+                Some(k) => { comps.push(kind_word(k).to_string()); tags.push(c.tag.trim().to_string()); uids.push(c.uid.trim().to_string()); }
+                None => r.warnings.push(format!("Line {}: component \"{}\"{} has no 3D part yet.", pl.number, c.kind, if c.tag.is_empty() { String::new() } else { format!(" ({})", c.tag) })),
+            }
         }
         let end = |e: &PEnd| if !e.equipment.is_empty() { format!("{} / {}", e.equipment, e.nozzle) } else if !e.line.is_empty() { format!("Branch of {}", e.line) } else { "Open end".into() };
         if pl.rating != 0 && !RATINGS.contains(&pl.rating) { r.warnings.push(format!("Line {}: rating class {} is not a standard class; it was left blank.", pl.number, pl.rating)); }
@@ -176,9 +194,19 @@ pub fn import(p: &mut Project, pk: &Package, created: &mut Vec<u32>) -> Result<R
         let row = ListedLine {
             number: pl.number.clone(), nps: size(&pl.nps).unwrap_or("").into(), class: pl.class.clone(), rating: if RATINGS.contains(&pl.rating) { pl.rating } else { 0 },
             fluid: pl.fluid.clone(), insulation: (pl.insulation_mm.max(0.0) / 1000.0).min(1.0), from: end(&pl.from), to: end(&pl.to), notes: pl.notes.clone(),
-            uid: pl.uid.clone(), components: comps,
+            uid: pl.uid.clone(), components: comps, tags, uids,
         };
-        match p.line_list.iter_mut().find(|x| x.number == row.number) { Some(x) => *x = row, None => p.line_list.push(row) }
+        // (0.4.13) The listed line by the P&ID's id first: a renumbered line replaces its old row
+        // (no duplicate) and the routed line takes the new number.
+        let at = p.line_list.iter().position(|x| !row.uid.is_empty() && x.uid == row.uid).or_else(|| p.line_list.iter().position(|x| x.number == row.number));
+        if let Some(i) = at {
+            let old = p.line_list[i].number.clone();
+            if old != row.number {
+                r.warnings.push(format!("Line {old} was renumbered {} on the P&ID; the list and the model line took the new number.", row.number));
+                for l in p.lines.iter_mut().filter(|l| (!row.uid.is_empty() && l.uid == row.uid) || l.number == old) { l.number = row.number.clone(); }
+            }
+            p.line_list[i] = row;
+        } else { p.line_list.push(row); }
         r.listed += 1;
     }
     Ok(r)
@@ -213,6 +241,11 @@ pub fn route_listed(p: &mut Project, cat: &Catalogue, numbers: &[String], create
             if !r.fluid.is_empty() { l.fluid = r.fluid.clone(); }
             l.insulation = r.insulation;
         }
+        // (0.4.13) The line takes the P&ID's id (unless another line has it), so it is known by
+        // it after a renumbering.
+        if !r.uid.is_empty() && !p.lines.iter().any(|x| x.uid == r.uid) {
+            if let Some(l) = p.lines.iter_mut().find(|l| l.id == lid) { l.uid = r.uid.clone(); }
+        }
         // Components in the list's order, spread along the route's straight lengths.
         let l = p.lines.iter().find(|l| l.id == lid).cloned().unwrap_or_default();
         let pts = crate::route::path(p, cat, &l);
@@ -227,7 +260,17 @@ pub fn route_listed(p: &mut Project, cat: &Catalogue, numbers: &[String], create
             let Some(kind) = item_kind(c) else { notes.push(format!("{}: the {} has no 3D part yet; add it by hand.", r.number, c.replace('_', " "))); continue };
             let at = point_at(total * (k as f64 + 1.0) / (n as f64 + 1.0));
             let op = Op::Drop { line: lid, kind, at, dir: [0.0, 0.0, 0.0], nps2: String::new() };
-            if let Err(e) = apply_op(p, op, cat, &mut vec![]) { notes.push(format!("{}: the {} could not be placed ({e}); add it by hand.", r.number, c.replace('_', " "))); }
+            let mut made = vec![];
+            if let Err(e) = apply_op(p, op, cat, &mut made) { notes.push(format!("{}: the {}{} could not be placed ({e}); add it by hand.", r.number, c.replace('_', " "), r.tags.get(k).filter(|t| !t.is_empty()).map(|t| format!(" {t}")).unwrap_or_default())); continue; }
+            // (0.4.13) The valve takes its P&ID tag and id.
+            let (tag, uid) = (r.tags.get(k).cloned().unwrap_or_default(), r.uids.get(k).cloned().unwrap_or_default());
+            let uid_free = !uid.is_empty() && !p.lines.iter().flat_map(|l| &l.items).any(|i| i.uid == uid);
+            if let (Some(&iid), Some(l)) = (made.last(), p.lines.iter_mut().find(|l| l.id == lid)) {
+                if let Some(it) = l.items.iter_mut().find(|i| i.id == iid) {
+                    if !tag.is_empty() { it.tag = tag; }
+                    if uid_free { it.uid = uid; }
+                }
+            }
         }
     }
     if routed == 0 && !notes.is_empty() { return Err(notes.join(" ")); }

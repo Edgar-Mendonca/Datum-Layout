@@ -223,3 +223,96 @@ fn a_sloped_lines_pcf_reads_in_datum_pipe_with_its_fall() {
     assert!((hi - lo - 0.094).abs() < 0.002, "{lo} {hi}");
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
 }
+
+/// (0.4.13) Identity: the sample package, changed as a later P&ID revision would change it.
+#[cfg(test)]
+mod identity {
+    use crate::catalogue::Catalogue;
+    use crate::doc::{Doc, Op};
+    use serde_json::{json, Value};
+
+    fn sample() -> Value { serde_json::from_str(include_str!("../../../docs/formats/pump-transfer.package.json")).unwrap() }
+    fn routed(v: &Value, cat: &Catalogue) -> Doc {
+        let mut d = Doc::new(crate::model::Project::new());
+        d.apply(Op::ImportPackage { json: v.to_string() }, cat).unwrap();
+        d.apply(Op::RouteListed { numbers: vec![] }, cat).unwrap();
+        d
+    }
+    fn list(d: &Doc) -> Vec<String> { crate::checks::line_list_issues(&d.p).into_iter().filter(|i| i.kind == "list").map(|i| i.text).collect() }
+
+    #[test]
+    fn two_valves_of_one_kind_keep_their_own_tags_and_ids() {
+        let cat = Catalogue::builtin();
+        let mut v = sample();
+        v["lines"][0]["components"] = json!([{ "uid": "v-a", "kind": "gate", "tag": "HV-1" }, { "uid": "v-b", "kind": "gate", "tag": "HV-2" }]);
+        let mut d = routed(&v, &cat);
+        let l = d.p.lines.iter().find(|l| l.number.contains("2001")).unwrap().clone();
+        let tagged: Vec<_> = l.items.iter().filter(|i| i.kind == crate::model::ItemKind::Gate).map(|i| (i.tag.as_str(), i.uid.as_str())).collect();
+        assert_eq!(tagged, [("HV-1", "v-a"), ("HV-2", "v-b")]);
+        assert_eq!(l.uid, "ln-0001");
+        assert!(list(&d).is_empty() || list(&d).iter().all(|t| t.contains("2003")), "{:?}", list(&d));
+        // One valve's tag taken off in the model: the comparison names it, kinds alone do not hide it.
+        let li = d.p.lines.iter().position(|x| x.id == l.id).unwrap();
+        d.p.lines[li].items.iter_mut().find(|i| i.tag == "HV-2").unwrap().tag = String::new();
+        d.p.lines[li].items.iter_mut().find(|i| i.tag.is_empty() && i.kind == crate::model::ItemKind::Gate).unwrap().uid = "something-else".into();
+        assert!(list(&d).iter().any(|t| t.contains("HV-2") && t.contains("not on the model line")), "{:?}", list(&d));
+    }
+
+    #[test]
+    fn a_renamed_item_and_a_renumbered_line_keep_their_place_and_are_not_duplicated() {
+        let cat = Catalogue::builtin();
+        let mut d = routed(&sample(), &cat);
+        let pump = d.p.equipment.iter().find(|e| e.tag == "P-201").unwrap().clone();
+        let moved = [pump.pos[0] + 7.0, pump.pos[1] + 3.0, pump.pos[2]];
+        d.p.equipment.iter_mut().find(|e| e.id == pump.id).unwrap().pos = moved;
+        let lines_before = d.p.lines.len();
+        // Revision B: the pump is P-201A, line 2001 is 2101, same ids.
+        let mut v = sample();
+        v["equipment"][1]["tag"] = json!("P-201A");
+        for l in v["lines"].as_array_mut().unwrap() {
+            for end in ["from", "to"] { if l[end]["equipment"] == "P-201" { l[end]["equipment"] = json!("P-201A"); } }
+        }
+        v["lines"][0]["number"] = json!("8\"-P-2101-CS1");
+        let made = d.apply(Op::ImportPackage { json: v.to_string() }, &cat).unwrap();
+        assert!(made.is_empty(), "nothing new is placed");
+        let e = d.p.equip(pump.id).unwrap();
+        assert_eq!((e.tag.as_str(), e.pos), ("P-201A", moved));
+        assert_eq!(d.p.equipment.len(), 3);
+        assert_eq!(d.p.line_list.len(), 3, "the renumbered line replaced its row");
+        assert!(d.p.line_list.iter().any(|r| r.number.contains("2101")) && !d.p.line_list.iter().any(|r| r.number.contains("2001")));
+        assert_eq!(d.p.lines.len(), lines_before);
+        assert!(d.p.lines.iter().any(|l| l.number.contains("2101") && l.uid == "ln-0001"));
+        assert!(d.p.import_notes.iter().any(|n| n.contains("renamed P-201A")) && d.p.import_notes.iter().any(|n| n.contains("renumbered")), "{:?}", d.p.import_notes);
+        assert!(list(&d).iter().all(|t| t.contains("2003")), "nothing else differs: {:?}", list(&d));
+    }
+
+    #[test]
+    fn a_tag_taken_by_another_pid_object_is_not_merged() {
+        let cat = Catalogue::builtin();
+        let mut d = routed(&sample(), &cat);
+        let before = d.p.clone();
+        // Revision B: a different object (new id) now carries the tag V-201.
+        let mut v = sample();
+        v["equipment"][2]["uid"] = json!("eq-vessel-9999");
+        v["equipment"][2]["data"] = json!({ "Volume": "99 m³" });
+        d.apply(Op::ImportPackage { json: v.to_string() }, &cat).unwrap();
+        let vessel = d.p.equipment.iter().find(|e| e.tag == "V-201").unwrap();
+        assert_eq!(vessel.uid, "eq-vessel-0001", "the model's V-201 keeps its own P&ID object");
+        assert!(!vessel.data.iter().any(|x| x.1 == "99 m³"), "nothing of the other object is written onto it");
+        assert_eq!(d.p.equipment.len(), before.equipment.len());
+        assert!(d.p.import_notes.iter().any(|n| n.contains("V-201") && n.contains("another P&ID object")), "{:?}", d.p.import_notes);
+    }
+
+    #[test]
+    fn a_line_on_the_wrong_nozzle_is_a_difference_even_when_everything_else_matches() {
+        let cat = Catalogue::builtin();
+        let mut d = routed(&sample(), &cat);
+        assert!(list(&d).iter().all(|t| t.contains("2003")));
+        // Revision B: line 2002 now goes to another nozzle of V-201 (same number, size, class, valves).
+        let mut v = sample();
+        v["equipment"][2]["nozzles"] = json!([{ "tag": "N1", "nps": "4", "rating": 300 }, { "tag": "N2", "nps": "4", "rating": 300 }]);
+        v["lines"][1]["to"]["nozzle"] = json!("N2");
+        d.apply(Op::ImportPackage { json: v.to_string() }, &cat).unwrap();
+        assert!(list(&d).iter().any(|t| t.contains("2002") && t.contains("V-201 / N2")), "{:?}", list(&d));
+    }
+}

@@ -1,5 +1,24 @@
 # What's new in Datum Layout
 
+## 0.4.13 — 2026-12-28
+Identity: items from a P&ID keep who they are through renames and new revisions.
+
+- **Valves keep their P&ID tag and id.** Route Listed Lines gives each valve it places the tag and id the P&ID has for it. Two gate valves on one line, HV-1 and HV-2, stay two different valves. A copied line's valves get no tag, so tags are not doubled.
+- **Lines keep their P&ID id.** When the P&ID renumbers a line:
+  - its row on the line list is replaced rather than duplicated;
+  - the routed line takes the new number, keeping its route and components;
+  - a note under Checks › P&ID import says so.
+- **Equipment is found by its P&ID id first.**
+  - An item renamed on the P&ID is renamed in the model and keeps its place and lines.
+  - If the P&ID gives a tag to a different object than the one the model's item belongs to, the import does not merge them. It leaves both as they are and says why under Checks.
+- **The P&ID comparison checks more:**
+  - Lines are matched by their P&ID id first, then by number.
+  - It now checks the nozzles each line starts and ends at (a line on the wrong nozzle is a difference even when everything else matches).
+  - It checks every tagged component: on the line, with its tag and kind.
+- **The card** shows an item's P&ID id, when it has one.
+
+Next: glTF with the plant's structure, each item carrying its tag and id (0.4.14).
+
 ## 0.4.12 — 2026-12-28
 Checks you can trust. Fixes for findings from a review of 0.4.11: the checks could say "clean" when they were not.
 
