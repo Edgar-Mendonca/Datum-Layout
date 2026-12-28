@@ -204,6 +204,6 @@ pub fn verify(glb: &[u8]) -> Result<(usize, usize), String> {
         if seen[k] > 1 { return Err("a node reached twice".into()); }
         if let Some(c) = n["children"].as_array() { stack.extend(c.iter().filter_map(|v| v.as_u64().map(|v| v as usize))); }
     }
-    if seen.iter().any(|&s| s == 0) { return Err("a node not in the scene".into()); }
+    if seen.contains(&0) { return Err("a node not in the scene".into()); }
     Ok((nodes.iter().filter(|n| n.get("mesh").is_some()).count(), tris))
 }
