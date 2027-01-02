@@ -293,6 +293,25 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   check("on the status date, now: 9 not started, 5 in progress, 3 complete, two tasks under way", v4?.picture.date === "2027-01-08" && JSON.stringify(v4.picture.counts.slice(0, 3)) === "[9,5,3]" && v4.picture.under_way.length === 2, JSON.stringify(v4?.picture.counts));
   check("a newer 4D file is refused", !!(await ask("open_4d", { text: d4d.replace('"format": 1', '"format": 2') })).err);
   await ask("close_4d", {});
+  // (0.4.16) The 4D view: View › Open 4D colours the model by state, with its legend and timeline.
+  await open("pumps"); await p.keyboard.press("Escape");
+  await p.click('.tabs > button:has-text("View")'); await p.click('.rb:has-text("Open 4D")'); await settle(1200);
+  check("View › Open 4D shows the timeline on the plan's status date", (await p.textContent(".tl4d .tldate").catch(() => "")) === "2027-01-08");
+  check("the model is coloured by 4D, the legend counting each state", (await p.$eval("select.colourby", el => el.value)) === "4d" && /In progress \(5\)/.test(await p.textContent(".v3d .legend").catch(() => "")) && /Complete \(3\)/.test(await p.textContent(".v3d .legend").catch(() => "")), await p.textContent(".v3d .legend").catch(() => ""));
+  check("the tasks under way are listed", (await p.$$(".tl4d .task4d")).length === 2);
+  if (shots) await shot("fourd");
+  await p.click('.tl4d button:has-text("Step ▶")'); await settle(700);
+  check("Step moves to the next day a task starts or finishes", (await p.textContent(".tl4d .tldate")) === "2027-01-12");
+  await p.click('.tl4d .seg button:has-text("Planned")'); await settle(700);
+  await p.click('.tl4d button:has-text("Status date")'); await settle(700);
+  const card4 = async tag => { await p.click(`.tree .ti:has-text("${tag}")`); await settle(300); return p.textContent(".insp .card4d").catch(() => ""); };
+  check("a selected item's card shows its 4D state and task", /Complete/.test(await card4("T-101")) && /A1070/.test(await card4("T-101")), await card4("T-101"));
+  await p.keyboard.press("Escape"); await settle(150);
+  await p.click(".tl4d .task4d"); await settle(700);
+  check("clicking a task under way selects its objects", (await p.textContent(".status")).includes("selected"), await p.textContent(".status"));
+  check("Checks › 4D says an unsaved plant cannot be compared", (await p.textContent(".tree")).includes("4D"));
+  await p.click('.tl4d button:has-text("Close 4D")'); await settle(500);
+  check("Close 4D takes the timeline away and the colours back", !(await p.$(".tl4d")) && (await p.$eval("select.colourby", el => el.value)) !== "4d");
 
   // 7j. Pipe supports (0.2.2): on the rack, placed, changed and written for Datum Pipe.
   await open("rack");

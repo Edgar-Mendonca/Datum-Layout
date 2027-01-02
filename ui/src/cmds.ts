@@ -1,5 +1,6 @@
 // Commands: what the ribbon, menus, keys and Tell Me run.
-import { SUPPORTS, SupportKind, SavedView, Out, V3, ItemKind, EquipKind, Issue, Lists, inch, NPS } from "./api";
+import { SUPPORTS, SupportKind, SavedView, Out, V3, ItemKind, EquipKind, Issue, Lists, inch, NPS, invoke, Opened4D } from "./api";
+import { setFour, setFourDate, refresh4d, close4d } from "./store";
 import { setSteelTool, checked, checkStale, colourBy, setColourBy, ColourBy, isolated, hidden, setHidden, setIsolated, section, setSection, scene, picked, setPicked, out, setOut, act, call, sel, setSel, setBackstage, loadOut, toast, project, setMode, setRoute, route, setPlacing, setChecked, setCheckStale, setBottom, selLine, selEquip, setFocus, mode, elev, setElev } from "./store";
 import * as D from "./dialogs";
 import { RouteFrom } from "./store";
@@ -48,8 +49,25 @@ let clashAt = -1;
 export const C = {
   // ---------- file ----------
   save: async (asNew = false) => { const o = await call<Out | null>("save", { asNew }); if (o) { setOut(o); toast("Saved.", true); } },
-  open: () => D.keepChanges(() => loadOut("open", { path: null }).then(o => { if (o) setTimeout(fitHook, 80); })),
-  openPath: (path: string) => D.keepChanges(() => loadOut("open", { path }).then(o => { if (o) setTimeout(fitHook, 80); })),
+  open: () => D.keepChanges(() => loadOut("open", { path: null }).then(o => { if (o) { setTimeout(fitHook, 80); C.reopen4d(); } })),
+  openPath: (path: string) => D.keepChanges(() => loadOut("open", { path }).then(o => { if (o) { setTimeout(fitHook, 80); C.reopen4d(); } })),
+
+  // ---------- 4D (0.4.16) ----------
+  /** Opens Datum Plan's 4D file (picked, or a path): the model coloured by state on the status date. */
+  open4d: async (path: string | null = null, quiet = false) => {
+    if (!project()) return;
+    let o: Opened4D | null = null;
+    try { o = await invoke<Opened4D | null>("open_4d", { path }); }
+    catch (e) { toast(quiet ? `${e}` : String(e)); return; }
+    if (!o) return;
+    setFour(o); setFourDate(""); setColourBy("4d");
+    await refresh4d();
+    const miss = o.objects - o.found;
+    toast(`4D: ${o.plan || "the plan"}, ${o.tasks} task${o.tasks === 1 ? "" : "s"}; ${o.found} of ${o.objects} linked object${o.objects === 1 ? "" : "s"} found in this plant${miss ? ` (${miss} not found: see Checks)` : ""}.${o.warnings.length ? ` ${o.warnings.length} entr${o.warnings.length === 1 ? "y" : "ies"} could not be read.` : ""}`, true);
+  },
+  /** After a plant opens: its last 4D file, quietly (a missing one is said, and Open offered). */
+  reopen4d: async () => { const p = await call<string | null>("last_4d"); if (p) C.open4d(p, true); },
+  close4d: () => close4d(true),
   newProject: (example: string | null) => D.keepChanges(() => loadOut("new_project", { example }).then(o => { if (o) setTimeout(fitHook, 120); })),
   print: () => setBackstage("print"),
   undo: async () => { const o = await call<Out>("history", { redo: false }); if (o) setOut(o); },

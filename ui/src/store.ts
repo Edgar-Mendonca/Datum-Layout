@@ -1,7 +1,7 @@
 // Window state: the open plant, the 3D scene, the selection, the routing tool, check results,
 // menus, dialogs and messages.
 import { createSignal, batch, JSX } from "solid-js";
-import { invoke, Out, Options, Project, Scene, Issue, V3, Line, Equipment, Item } from "./api";
+import { invoke, Out, Options, Project, Scene, Issue, V3, Line, Equipment, Item, Opened4D, View4D } from "./api";
 
 export const [out, setOutRaw] = createSignal<Out | null>(null);
 export const project = (): Project | undefined => out()?.p;
@@ -35,6 +35,7 @@ export const setOut = (o: Out | null | undefined) => {
   });
   if (checked()) setCheckStale(true);
   refreshScene();
+  if (four()) refresh4d();
   if (o.warnings?.length) toast(`Opened with repairs: ${o.warnings.join(" ")}`);
 };
 
@@ -83,13 +84,39 @@ export const [focus, setFocus] = createSignal<{ at: V3; r: number } | null>(null
 
 // ---------- what the view shows ----------
 /** Parts coloured by their kind, or each line's parts by its number, class, fluid or size. */
-export type ColourBy = "kind" | "line" | "class" | "fluid" | "size";
+export type ColourBy = "kind" | "line" | "class" | "fluid" | "size" | "4d";
 export const [colourBy, setColourBy] = createSignal<ColourBy>("line");
 /** Equipment and line ids hidden; or, when isolated, the only ones shown. */
 export const [hidden, setHidden] = createSignal<number[]>([]);
 export const [isolated, setIsolated] = createSignal<number[] | null>(null);
 /** The section box (plant axes): only what is inside it is drawn. */
 export const [section, setSection] = createSignal<{ lo: V3; hi: V3 } | null>(null);
+
+// ---------- 4D (0.4.16) ----------
+/** The open 4D file (Datum Plan's), its view on the date, and how it is shown. */
+export const [four, setFour] = createSignal<Opened4D | null>(null);
+export const [fourView, setFourView] = createSignal<View4D | null>(null);
+export const [fourDate, setFourDate] = createSignal("");
+export const [fourPlanned, setFourPlanned] = createSignal(false);
+/** Not started: drawn faint (false) or hidden (true). Removed: hidden (false) or a faint red ghost (true). */
+export const [fourHideNew, setFourHideNew] = createSignal(false);
+export const [fourGhost, setFourGhost] = createSignal(false);
+let fourSeq = 0;
+/** Asks the engine for the picture on a date (the current one when none is given). */
+export const refresh4d = async (date?: string) => {
+  if (!four()) return;
+  const n = ++fourSeq;
+  try {
+    const v = await invoke<View4D | null>("state_4d", { date: date ?? (fourDate() || null), planned: fourPlanned() });
+    if (n !== fourSeq) return;
+    setFourView(v); if (v) setFourDate(v.picture.date);
+  } catch (e) { toast(String(e)); }
+};
+export const close4d = async (forget: boolean) => {
+  if (!four()) return;
+  batch(() => { setFour(null); setFourView(null); setFourDate(""); if (colourBy() === "4d") setColourBy("line"); });
+  try { await invoke("close_4d", { forget }); } catch { /* the engine's copy goes with the next plant */ }
+};
 
 // ---------- tools ----------
 /** select: pick and move; route: click a path; place: put the dragged or chosen equipment down. */
@@ -117,6 +144,7 @@ export const call = async <T = any>(cmd: string, args?: object): Promise<T | und
 export const [loaded, setLoaded] = createSignal(0);
 export const loadOut = async (cmd: string, args?: object) => {
   const o = await call<Out | null>(cmd, args);
+  if (o && four()) await close4d(false);
   if (o) batch(() => { setLoaded(n => n + 1); setPicked([]); setHidden([]); setIsolated(null); setSection(null); setSel(null); setChecked(null); setCheckStale(false); setMode("select"); setRoute(null); setOut(o); setBackstage(null); });
   return o;
 };

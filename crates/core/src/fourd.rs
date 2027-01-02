@@ -297,7 +297,12 @@ pub fn state(f: &File, tasks: &HashMap<u64, &Task>, links: &[Link], at: i64, pla
 
 /// A task under way on a date: its uid, id, name, percent, linked objects found, critical.
 #[derive(Clone, Debug, Default, Serialize)]
-pub struct UnderWay { pub uid: u64, pub id: String, pub name: String, pub pct: f64, pub objects: usize, pub critical: bool }
+pub struct UnderWay { pub uid: u64, pub id: String, pub name: String, pub pct: f64, pub objects: usize, pub critical: bool, pub keys: Vec<Key> }
+
+/// (0.4.16) A found object on the date: its plant object, state, and its tasks with their roles
+/// (for the card of a selected item).
+#[derive(Clone, Debug, Serialize)]
+pub struct Found { pub key: Key, pub tag: String, pub state: Option<State>, pub links: Vec<(String, String, String)> }
 
 /// The whole picture on a date, for the window.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -313,6 +318,8 @@ pub struct Picture {
     pub under_way: Vec<UnderWay>,
     /// The timeline's steps (every day a linked task starts or finishes, planned or now).
     pub steps: Vec<String>,
+    /// Each found object: its state and tasks.
+    pub found: Vec<Found>,
 }
 
 /// Each object's state on a date (the end of that day), and each built part's.
@@ -340,13 +347,18 @@ pub fn picture(b: &Built, f: &File, m: &Matched, date: &str, planned: bool) -> P
             _ => None,
         }
     }).collect();
-    let mut n_obj: HashMap<u64, usize> = HashMap::new();
-    for (x, hit) in f.objects.iter().zip(&m.found) { if hit.is_some() { for l in &x.links { *n_obj.entry(l.task).or_default() += 1; } } }
+    let mut n_obj: HashMap<u64, Vec<Key>> = HashMap::new();
+    for (x, hit) in f.objects.iter().zip(&m.found) { if let Some((k, _)) = hit { for l in &x.links { n_obj.entry(l.task).or_default().push(*k); } } }
+    let found = f.objects.iter().zip(&m.found).filter_map(|(x, hit)| {
+        let (k, _) = (*hit)?;
+        let links = x.links.iter().map(|l| { let t = tasks.get(&l.task); (t.map(|t| t.id.clone()).unwrap_or_default(), t.map(|t| t.name.clone()).unwrap_or_default(), l.role.clone()) }).collect();
+        Some(Found { key: k, tag: x.tag.clone(), state: of.get(&k).copied(), links })
+    }).collect();
     let under_way = f.tasks.iter().filter_map(|t| {
         let (s, e) = span(t, planned)?;
-        (s < at && at < e).then(|| UnderWay { uid: t.uid, id: t.id.clone(), name: t.name.clone(), pct: pct(f, t, at, planned), objects: n_obj.get(&t.uid).copied().unwrap_or(0), critical: t.critical })
+        (s < at && at < e).then(|| UnderWay { uid: t.uid, id: t.id.clone(), name: t.name.clone(), pct: pct(f, t, at, planned), objects: n_obj.get(&t.uid).map_or(0, |v| v.len()), critical: t.critical, keys: n_obj.get(&t.uid).cloned().unwrap_or_default() })
     }).collect();
-    Picture { date: date.get(..10).unwrap_or(date).into(), planned, parts, counts, under_way, steps: steps(f) }
+    Picture { date: date.get(..10).unwrap_or(date).into(), planned, parts, counts, under_way, steps: steps(f), found }
 }
 
 /// The timeline's steps: every day on which a linked task starts or finishes, planned or now.
@@ -383,11 +395,11 @@ pub fn issues(f: &File, m: &Matched, model_bytes: Option<&[u8]>) -> Vec<Issue> {
 
 /// What the window is told when a 4D file is opened.
 #[derive(Clone, Debug, Default, Serialize)]
-pub struct Opened { pub plan: String, pub app: String, pub version: String, pub status_date: String, pub tasks: usize, pub objects: usize, pub found: usize, pub warnings: Vec<String>, pub steps: Vec<String> }
+pub struct Opened { pub path: Option<String>, pub plan: String, pub app: String, pub version: String, pub status_date: String, pub tasks: usize, pub objects: usize, pub found: usize, pub warnings: Vec<String>, pub steps: Vec<String> }
 
 pub fn opened(p: &Project, f: &File, warnings: Vec<String>) -> Opened {
     let m = find(p, f);
-    Opened { plan: f.plan.clone(), app: f.app.clone(), version: f.version.clone(), status_date: f.status_date.clone(), tasks: f.tasks.len(), objects: f.objects.len(), found: m.found.iter().filter(|h| h.is_some()).count(), warnings, steps: steps(f) }
+    Opened { path: None, plan: f.plan.clone(), app: f.app.clone(), version: f.version.clone(), status_date: f.status_date.clone(), tasks: f.tasks.len(), objects: f.objects.len(), found: m.found.iter().filter(|h| h.is_some()).count(), warnings, steps: steps(f) }
 }
 
 /// The 4D view on a date (the status date when none is given, else the first step): the picture

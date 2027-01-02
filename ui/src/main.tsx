@@ -22,6 +22,7 @@ import { Flow, Tree, CtxBar, ToolStrip, grip, treeW, inspW, popShown } from "./s
 import { Menu, Toast } from "./ui";
 import { setUnitTable } from "./units";
 import * as D from "./dialogs";
+import { Timeline4D } from "./fourd";
 
 /** Status badges (after Datum Mesh's): the check, routing and the line list, each in words and
  *  kept apart; a click opens what it is about. No badge claims more than its check found. */
@@ -122,6 +123,7 @@ const App = () => {
                 <View3D />
                 <Show when={popShown()}><div class="ipop"><div class="vgrip" onPointerDown={e => grip(e, "insp")} title="Drag to widen or narrow this panel" /><Inspector /></div></Show>
               </div>
+              <Timeline4D />
             </div>
           </div>
         </Show>

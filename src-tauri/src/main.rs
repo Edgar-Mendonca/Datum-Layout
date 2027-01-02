@@ -37,11 +37,13 @@ struct Options {
     company: String,
     /// Plug-in pack folders.
     packs: Vec<String>,
+    /// (0.4.16) The last 4D file opened for each plant file (plant path → 4D file path).
+    fourd: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { autosave: 5, beta: false, theme: "auto".into(), open_last: false, units: "SI".into(), lod: 1, clearance: 0.025, labels: true, paper: "A4".into(), landscape: true, company: String::new(), packs: vec![] }
+        Self { autosave: 5, beta: false, theme: "auto".into(), open_last: false, units: "SI".into(), lod: 1, clearance: 0.025, labels: true, paper: "A4".into(), landscape: true, company: String::new(), packs: vec![], fourd: Default::default() }
     }
 }
 
@@ -206,16 +208,33 @@ async fn check(st: State<'_, St>) -> R<Vec<Issue>> {
     tauri::async_runtime::spawn_blocking(move || guard(|| { let b = route::build(&p, &cat); Ok(checks::run(&p, &cat, &b)) })).await.map_err(|e| e.to_string())?
 }
 
-/// (0.4.15) Opens a 4D file from Datum Plan (its text): read item by item, a newer format refused.
+/// (0.4.15) Opens a 4D file from Datum Plan (a path, or one picked): read item by item, a newer
+/// format refused. (0.4.16) Remembered for the plant, when the plant is saved.
 #[tauri::command]
-fn open_4d(st: State<St>, text: String) -> R<fourd::Opened> {
+async fn open_4d(app: AppHandle, st: State<'_, St>, path: Option<String>) -> R<Option<fourd::Opened>> {
+    let Some(path) = path.map(PathBuf::from).or_else(|| pick(&app, "Datum Plan 4D file", &["json"])) else { return Ok(None) };
+    if !path.exists() { return Err(format!("The 4D file {} was not found (moved or deleted). Open it again from View › Open 4D.", path.display())); }
+    let text = read_limited(&path, 256 * 1024 * 1024)?;
     guard(|| {
         let (f, w) = fourd::read(&text)?;
         let mut a = st.lock();
-        let o = fourd::opened(&a.doc.p, &f, w);
+        let mut o = fourd::opened(&a.doc.p, &f, w);
+        o.path = Some(path.display().to_string());
         a.fourd = Some(f);
-        Ok(o)
+        if let Some(plant) = a.doc.path.clone() {
+            a.opts.fourd.insert(plant, path.display().to_string());
+            let opts = a.opts.clone();
+            save_options(&app, &opts);
+        }
+        Ok(Some(o))
     })
+}
+
+/// (0.4.16) The 4D file last opened for the open plant, if any.
+#[tauri::command]
+fn last_4d(st: State<St>) -> Option<String> {
+    let a = st.lock();
+    a.doc.path.as_ref().and_then(|p| a.opts.fourd.get(p).cloned())
 }
 
 /// (0.4.15) The open 4D file on a date, planned or now: each part's state, the legend's counts,
@@ -234,7 +253,12 @@ fn state_4d(st: State<St>, date: Option<String>, planned: bool) -> R<Option<four
 
 /// (0.4.15) Closes the 4D file; the plant is untouched.
 #[tauri::command]
-fn close_4d(st: State<St>) { st.lock().fourd = None; }
+fn close_4d(app: AppHandle, st: State<St>, forget: bool) {
+    let mut a = st.lock();
+    a.fourd = None;
+    // Closed by the user: not opened again with the plant.
+    if forget { if let Some(plant) = a.doc.path.clone() { if a.opts.fourd.remove(&plant).is_some() { let opts = a.opts.clone(); save_options(&app, &opts); } } }
+}
 
 /// Where a component dragged over a line would snap: the point, or why it cannot go there.
 #[tauri::command]
@@ -643,7 +667,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, scene, snap, check, lists, examples_list, new_project, catalogue, add_pack, remove_pack, save_template, delete_template, unit_table, export_pcf, export_gltf, export_csv,
-            open, save, save_file, options, set_options, open_4d, state_4d, close_4d, autosave, recovery, recover, recent, startup_file, open_url, version, quit, check_update, install_update
+            open, save, save_file, options, set_options, open_4d, state_4d, close_4d, last_4d, autosave, recovery, recover, recent, startup_file, open_url, version, quit, check_update, install_update
         ])
         .run(tauri::generate_context!())
         .expect("Datum Layout failed to start");

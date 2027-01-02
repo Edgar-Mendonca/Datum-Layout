@@ -9,6 +9,7 @@ import { Icon } from "./ui";
 import { Help, helpCard, HELP } from "./help";
 import { invoke, Example, EQUIP, ITEMS, NPS, PART_GROUPS, inch } from "./api";
 import { fmt, toU, fromU, unit } from "./units";
+import { four } from "./store";
 
 const GH = "https://github.com/Edgar-Mendonca/Datum-Layout";
 
@@ -146,9 +147,10 @@ export const Ribbon = () => {
         <G l="Zoom" h="view"><B big i="fit" l="Fit" run={C.fit} /><B big i="measure" l="Measure" on={mode() === "measure"} run={C.measure} title="Measure a distance between two points (M)" /></G>
         <G l="Standard Views" h="view"><B big i="cube" l="Isometric" run={() => C.std("iso")} /><S><B i="plan" l="Plan (from above)" run={() => C.std("plan")} /><B i="front" l="Front (from south)" run={() => C.std("front")} /><B i="side" l="Side (from east)" run={() => C.std("side")} /></S></G>
         <G l="Show" h="show"><S><label class="chk"><input type="checkbox" checked={opts().labels} onChange={e => setOpts({ ...opts(), labels: e.currentTarget.checked })} />Tags and line numbers</label>
-          <label class="rsel">Colour by<select class="colourby" onChange={e => setColourBy(e.currentTarget.value as ColourBy)}><For each={[["kind", "Part kind"], ["line", "Line"], ["class", "Pipe class"], ["fluid", "Fluid"], ["size", "Size"]] as [ColourBy, string][]}>{([k, l]) => <option value={k} selected={colourBy() === k}>{l}</option>}</For></select></label></S>
+          <label class="rsel">Colour by<select class="colourby" onChange={e => setColourBy(e.currentTarget.value as ColourBy)}><For each={([["kind", "Part kind"], ["line", "Line"], ["class", "Pipe class"], ["fluid", "Fluid"], ["size", "Size"]] as [ColourBy, string][]).concat(four() ? [["4d", "4D (build sequence)"]] : [])}>{([k, l]) => <option value={k} selected={colourBy() === k}>{l}</option>}</For></select></label></S>
           <S><B i="hide" l="Hide" run={C.hide} off={!sel() && !picked().length} title="Hide the selection (H)" /><B i="isolate" l="Isolate" run={C.isolate} off={!sel() && !picked().length} title="Show only the selection (I)" /><B i="showall" l="Show All" run={C.showAll} off={!hidden().length && !isolated()} title="Show everything again (Shift+H)" /></S>
           <B big i="section" l="Section Box" on={!!section()} run={C.sectionBox} title="Draw only what is inside a box round the selection or the whole plant" /></G>
+        <G l="4D" h="fourd"><B big i="fourd" l={four() ? "4D File…" : "Open 4D"} run={() => C.open4d()} title="Open Datum Plan's 4D file (<plan>.d4d.json): the model coloured by what is built, under way and to come on any date" /><Show when={four()}><B big i="close" l="Close 4D" run={C.close4d} title="Close the 4D file; the plant is not changed" /></Show></G>
         <G l="Saved Views" h="views"><B big i="camera" l="Save View" run={C.saveView} title="Keep this camera, colours, hidden items and section box under a name" /><B big i="views" l="Views" off={!p()?.views.length} dd={e => { const vs = p()?.views ?? []; openMenu(e, [...vs.map(v => ({ label: v.name, run: () => C.showView(v.name) })), "-", { label: "Rename", sub: vs.map(v => ({ label: v.name, run: () => D.renameView(v.name) })) }, { label: "Delete", sub: vs.map(v => ({ label: v.name, run: () => C.deleteView(v.name) })) }]); }} /></G>
         <G l="Plot" h="plot"><B big i="grid" l="Plot" run={C.selectPlot} title="Grid, extent, north and ground in the Inspector" /><B big i="area" l="Add Area" run={C.addArea} /></G>
         <G l="Walk"><Planned big i="walk" l="Walk Through" v="a later release" /></G>

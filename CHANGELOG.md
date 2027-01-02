@@ -1,5 +1,35 @@
 # What's new in Datum Layout
 
+## 0.4.16 — 2027-01-02
+4D in the window: play Datum Plan's build sequence on the 3D model.
+
+- **View › Open 4D** opens Datum Plan's 4D file (`<plan>.d4d.json`) and colours the model by state on the plan's status date:
+  - not started: grey, faint, or hidden (a switch);
+  - in progress: amber, with its % on the card;
+  - complete: green;
+  - temporary: purple;
+  - removed: hidden, or a faint red ghost (a switch);
+  - objects in no task: their own colours, faded.
+
+  Every part takes its object's state, so a valve's flanges and bolts go with the valve. The legend gives the counts for the date. **Colour by › 4D** switches back to it.
+- **The timeline under the 3D view:**
+  - **Play** steps through every day a task starts or finishes.
+  - **Step** back and forward, a day or a week at a time, or type a date.
+  - **Status date** jumps to the plan's.
+  - **Now / Planned** chooses which dates give the states.
+- **Under way** lists the tasks running on the date, with their % and objects, critical ones marked ◆. Click one to select and frame its objects.
+- **The card** of a selected equipment item, line or valve shows its 4D state and its tasks with their roles.
+- **Checks › 4D:**
+  - objects of the plan not found in this plant;
+  - how many objects are in no task;
+  - a plant changed since the plan was linked (compared with the saved file), or one not yet saved;
+  - objects with different roles on overlapping tasks.
+- **Remembered:** the 4D file is remembered for each saved plant and opened with it. If it has moved, Layout says so and you can open it again. **Close 4D** forgets it. The plant file never depends on the schedule.
+- **Working days:** planned percent counts working days Monday to Friday, until Datum Plan's 4D file carries its calendars (the 4D help card says so).
+- **Help:** a new 4D help card.
+
+Next: snapshots of the 4D view for reports (0.4.17).
+
 ## 0.4.15 — 2027-01-02
 4D, first step: the engine reads Datum Plan's 4D file and works out the state of every object on any date. The window comes in 0.4.16.
 

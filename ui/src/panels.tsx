@@ -8,6 +8,8 @@ import { C } from "./cmds";
 import { Help, helpCard } from "./help";
 import { Icon, Dialog } from "./ui";
 import { fmt, toU, fromU, unit, parseQ, Q } from "./units";
+import { Card4D } from "./fourd";
+import { fourView } from "./store";
 
 // ------------------------------------------------------------ the catalogue
 export const [catalogue, { refetch: refetchCatalogue }] = createResource(() => call<CatalogueOut>("catalogue"));
@@ -160,6 +162,7 @@ const EquipInsp = (p: { e: Equipment }) => {
     <nav class="itabs" role="tablist"><For each={[["general", "General"], ["nozzles", `Nozzles · ${p.e.nozzles.length}`], ...(PLATFORM_KINDS.includes(p.e.kind) ? [["platforms", `Platforms · ${(p.e.platforms ?? []).length}`]] : []), ["datasheet", "Datasheet"]] as [typeof eqTab extends () => infer T ? T : never, string][]}>{([k, l]) => <button role="tab" classList={{ on: eqTab() === k }} onClick={() => setEqTab(k)}>{l}</button>}</For></nav>
     <Show when={eqTab() === "general"}>
     <Row l="Tag"><input value={p.e.tag} onChange={e => set({ tag: e.currentTarget.value })} /></Row>
+    <Card4D k={{ type: "equipment", id: p.e.id }} />
     <Show when={p.e.uid && !LOCAL_UID.test(p.e.uid)}><Row l="P&ID id"><span class="pidid mono muted">{p.e.uid}</span></Row></Show>
     <p class="muted iwhat">{EQUIP.find(x => x[0] === p.e.kind)?.[1]} · DEXPI class {DEXPI[p.e.kind]}</p>
     <Show when={kindVariants().length}><Row l="Type" h={["pump", "inline_pump", "vertical_pump"].includes(p.e.kind) ? "pumps" : p.e.kind === "train" ? "trains" : p.e.kind === "package" ? "skids" : p.e.kind === "relief_valve" ? "actuated" : ["chiller", "cooling_tower", "exchanger", "plate_hx", "horizontal_drum"].includes(p.e.kind) ? "cooling" : "machinery"}><select class="eqvariant" onChange={e => act({ SetVariant: { equip: p.e.id, variant: e.currentTarget.value } })}>
@@ -307,6 +310,7 @@ const LineInsp = (p: { l: Line }) => {
   const len = () => (out()?.paths.find(x => x[0] === p.l.id)?.[1] ?? []).reduce((s, q, i, a) => i ? s + Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1], q[2] - a[i - 1][2]) : 0, 0);
   const issues = () => (out()?.issues ?? []).filter(i => i.line === p.l.id);
   return (<>
+    <Card4D k={{ type: "line", id: p.l.id }} />
     <Row l="Line number" h="lines"><input value={p.l.number} placeholder="e.g. 6&quot;-P-1001-CS1" onChange={e => set({ number: e.currentTarget.value })} /></Row>
     <Show when={project()?.line_list.length}><Row l="From the line list" h="linelist"><select class="fromlist" onChange={e => { const v = e.currentTarget.value; if (v) act({ UseListedLine: { line: p.l.id, number: v } }); }}>
       <option value="">{project()!.line_list.some(r => r.number === p.l.number) ? "On the list" : "Choose a listed line…"}</option>
@@ -347,6 +351,7 @@ const ItemInsp = (p: { l: Line; id: number }) => {
   return (
     <Show when={it()}>{x => <>
       <p class="iwhat"><b>{x().kind === "reducer" && x().flat && x().flat !== "none" ? `Eccentric reducer, flat ${x().flat === "top" ? "on top" : "at the bottom"}` : ITEMS.find(k => k[0] === x().kind)?.[1]}</b> on <a href="#" onClick={e => { e.preventDefault(); setSel({ kind: "line", id: p.l.id }); }}>{p.l.number || "the line"}</a></p>
+      <Card4D k={{ type: "component", id: x().id }} />
       <Row l="Tag"><input value={x().tag} placeholder="e.g. HV-101" onChange={e => act({ SetItem: { line: p.l.id, item: { ...x(), tag: e.currentTarget.value } } })} /></Row>
       <Show when={x().uid && !LOCAL_UID.test(x().uid)}><Row l="P&ID id"><span class="pidid mono muted">{x().uid}</span></Row></Show>
       <Row l="Distance from the start of its run" h="move"><NumIn q="len" v={x().at} set={v => act({ SetItem: { line: p.l.id, item: { ...x(), at: v } } })} /></Row>
@@ -449,7 +454,7 @@ export const BottomPanel = () => {
   createEffect(on([bottom, bottomOpen], () => { if (bottomOpen()) refreshLists(); }));
   const mto = () => bottom() === "mto";
   const clashes = createMemo(() => (checked() ?? []).filter(i => i.kind === "clash"));
-  const others = createMemo(() => checked() ? checked()!.filter(i => i.kind !== "clash") : (out()?.issues ?? []));
+  const others = createMemo(() => [...(checked() ? checked()!.filter(i => i.kind !== "clash") : (out()?.issues ?? [])), ...(fourView()?.issues ?? [])]);
   const tabs: [BottomTab, string][] = [["lines", "Lines"], ["mto", "Take-off"], ["equipment", "Equipment"], ["valves", "Valves"], ["clashes", "Clashes"], ["checks", "Checks"]];
   const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private window */ } return null; };
   const [height, setHeight] = createSignal(Math.min(520, Math.max(110, +(store("dl.console.h") ?? 230) || 230)));

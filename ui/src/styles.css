@@ -1291,3 +1291,16 @@ tr.behind td { background: var(--err-bg); }
 .cattile.tmpl .tdel { font-style: normal; font-size: 11px; }
 .cattile.tmpl .tdel:hover { background: #D92D20; }
 .tmplgrp .cattile { border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); }
+
+/* 4D timeline (0.4.16) */
+.tl4d { border-top: 1px solid var(--line); background: var(--panel); padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.tl4d .tlrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tl4d .tlplan { color: var(--navy); }
+.tl4d .tldate { font-weight: 600; min-width: 88px; }
+.tl4d .tlslider { width: 100%; }
+.tl4d .tlsteps { display: flex; justify-content: space-between; font-size: 11px; }
+.tl4d .tlwork { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tl4d .task4d { border: 1px solid var(--line); background: var(--bg2); color: var(--text); padding: 2px 8px; font-size: 11px; cursor: pointer; border-left: 3px solid #E08A1E; }
+.tl4d .task4d.crit { border-left-color: #C0392B; }
+.tl4d .tlclose { margin-left: auto; }
+.card4d div div { font-size: 11px; }

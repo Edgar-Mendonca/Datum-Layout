@@ -64,7 +64,9 @@ fn main() {
             "export_pcf" => pcf::write(&d.p, &cat, a["line"].as_u64().map(|x| x as u32)).map(Value::from),
             "export_gltf" => Ok(json!(format!("data:model/gltf-binary;base64,{}", scene::b64(&gltf::glb(&d.p, &route::build(&d.p, &cat), 1))))),
             "export_csv" => lists::csv(&lists::lists(&d.p, &cat), a["kind"].as_str().unwrap_or("")).map(Value::from),
-            "open_4d" => fourd::read(a["text"].as_str().unwrap_or("")).map(|(f, w)| { let o = fourd::opened(&d.p, &f, w); four = Some(f); json!(o) }),
+            // No dialogs here: a picked file is Datum Plan's worked example (or the text given).
+            "open_4d" => fourd::read(a["text"].as_str().unwrap_or(include_str!("../fixtures/4d/pumps.d4d.json"))).map(|(f, w)| { let mut o = fourd::opened(&d.p, &f, w); o.path = Some("/plans/pumps.d4d.json".into()); four = Some(f); json!(o) }),
+            "last_4d" => Ok(Value::Null),
             "state_4d" => Ok(match &four { Some(f) => json!(fourd::view(&d.p, &route::build(&d.p, &cat), f, a["date"].as_str(), a["planned"].as_bool().unwrap_or(false), None)), None => Value::Null }),
             "close_4d" => { four = None; Ok(Value::Null) }
             "options" => Ok(opts.clone()),

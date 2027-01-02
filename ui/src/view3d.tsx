@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { V3, f32, u32, PartRef, PortRef, Scene, inch, ITEMS, invoke, NPS, Line, STEEL, STRUCT, PLATFORM_KINDS, Out, roleOf } from "./api";
-import { scene, project, out, sel, setSel, opts, themeTick, mode, setMode, route, setRoute, elev, act, toast, focus, setFocus, openMenu, selLine, placing, setPlacing, loaded, measure, setMeasure, picked, setPicked, colourBy, hidden, isolated, section, setSection, hintSlot, checked, checkStale, steelTool, setSteelTool } from "./store";
+import { scene, project, out, sel, setSel, opts, themeTick, mode, setMode, route, setRoute, elev, act, toast, focus, setFocus, openMenu, selLine, placing, setPlacing, loaded, measure, setMeasure, picked, setPicked, colourBy, hidden, isolated, section, setSection, hintSlot, checked, checkStale, steelTool, setSteelTool, fourView, fourHideNew, fourGhost, fourPlanned } from "./store";
 import { C, setFit, setStdView, setCamHook, finishRoute, branchSize } from "./cmds";
 import { fmt, toU, fromU, unit } from "./units";
 
@@ -19,6 +19,8 @@ const W = (p: V3) => new THREE.Vector3(p[0], p[2], -p[1]);
 const E = (v: THREE.Vector3): V3 => [v.x, -v.z, v.y];
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || "#888";
 
+/** (0.4.16) The 4D states: engine word, legend word, colour (as Datum Plan's preview). */
+export const STATES_4D: [string, string, string][] = [["not_started", "Not started", "#B8C2CE"], ["in_progress", "In progress", "#E08A1E"], ["complete", "Complete", "#2E8B57"], ["temporary", "Temporary", "#7A4FC4"], ["removed", "Removed", "#C0392B"]];
 const COLOURS: Record<string, string> = {
   equipment: "#A3AEB9", nozzle: "#8F9BA8", pipe: "#7F8C99", elbow90: "#4F6F8F", elbow45: "#4F6F8F", tee: "#4F6F8F", cross: "#4F6F8F", steel: "#9E8C5C", rack: "#9E8C5C", platform: "#B39B57", deck: "#B39B57", stair: "#B39B57", weldolet: "#4F6F8F", sockolet: "#4F6F8F", reducer: "#4F6F8F", cap: "#4F6F8F",
   flange: "#6E7A87", blind: "#6E7A87", gasket: "#2E2E2E", bolts: "#3E454D", gate: "#B8742A", globe: "#B8742A", check: "#B8742A", ball: "#B8742A", butterfly: "#B8742A", dbb: "#B8742A", strainer: "#9C6B3A", support: "#7C8B5A",
@@ -77,6 +79,8 @@ export const View3D = () => {
   const [legend, setLegend] = createSignal<[string, string][]>([]);
   const [legendFolded, setLegendFolded] = createSignal(false);
   /** Whether a part is drawn (hidden and isolated items are not). */
+  // (0.4.16) Parts 4D hides on the date: removed ones (unless ghosted), not-started ones when asked.
+  let hide4 = new Set<number>();
   const shown = (q: PartRef) => { const id = q.line || q.equip || (STRUCT.includes(q.kind) ? q.item : 0), iso = isolated(); return iso ? iso.includes(id) : !hidden().includes(id); };
   // The section box: six clipping planes (three.js axes: plant east = x, north = −z, up = y).
   const clip = [0, 1, 2, 3, 4, 5].map(() => new THREE.Plane());
@@ -177,11 +181,28 @@ export const View3D = () => {
       all.sort((a, b) => by === "size" ? nps(a) - nps(b) : a.localeCompare(b, undefined, { numeric: true }));
       all.forEach((k, i) => keys.set(k, PALETTE[i % PALETTE.length]));
     }
-    setLegend([...keys.entries()]);
-    for (const q of s.parts) {
+    // (0.4.16) 4D: each part takes its object's state on the date, from the engine.
+    const fv = fourView(), use4 = by === "4d" && !!fv && fv.picture.parts.length === s.parts.length;
+    const white = new THREE.Color("#FFFFFF");
+    hide4 = new Set<number>();
+    if (use4) {
+      const n = fv!.picture.counts;
+      setLegend(STATES_4D.map(([, label, col], i) => [`${label} (${n[i]})`, col] as [string, string]).concat([[`Not in the plan (${n[5]})`, "#D5DCE4"]]));
+    } else setLegend(by === "4d" ? [] : [...keys.entries()]);
+    s.parts.forEach((q, pi) => {
       const l = q.line ? lines.get(q.line) : undefined;
-      c.set(by !== "kind" && l && q.kind !== "gasket" && q.kind !== "bolts" ? keys.get(keyOf(by, l, q)) ?? "#4F6F8F" : COLOURS[q.kind] ?? "#4F6F8F");
-      for (let t = q.t0 * 3; t < q.t1 * 3; t++) { const v = idx[t]; colours[v * 3] = c.r; colours[v * 3 + 1] = c.g; colours[v * 3 + 2] = c.b; } }
+      if (use4) {
+        const st = fv!.picture.parts[pi];
+        if (!st) c.set(COLOURS[q.kind] ?? "#4F6F8F").lerp(white, 0.6);
+        else {
+          c.set(STATES_4D.find(x => x[0] === st.state)![2]);
+          if (st.state === "removed") { c.lerp(white, 0.55); if (!fourGhost()) hide4.add(pi); }
+          if (st.state === "not_started") { c.lerp(white, 0.35); if (fourHideNew()) hide4.add(pi); }
+        }
+      } else
+      c.set(by !== "kind" && by !== "4d" && l && q.kind !== "gasket" && q.kind !== "bolts" ? keys.get(keyOf(by, l, q)) ?? "#4F6F8F" : COLOURS[q.kind] ?? "#4F6F8F");
+      const cs = colours!;
+      for (let t = q.t0 * 3; t < q.t1 * 3; t++) { const v = idx[t]; cs[v * 3] = c.r; cs[v * 3 + 1] = c.g; cs[v * 3 + 2] = c.b; } });
     base = colours.slice();
     idx0 = idx.slice();
     // Two finishes: painted equipment, and steel (pipe, fittings, flanges, valves, members). Each
@@ -271,8 +292,9 @@ export const View3D = () => {
     if (!mesh || !idx0 || !sceneData) return;
     const idx = mesh.geometry.index!.array as Uint32Array;
     idx.set(idx0);
-    const all = !hidden().length && !isolated();
-    if (!all) for (const q of sceneData.parts) if (!shown(q)) { const v = idx0[q.t0 * 3]; idx.fill(v, q.t0 * 3, q.t1 * 3); }
+    const all = !hidden().length && !isolated() && !hide4.size;
+    const i0 = idx0;
+    if (!all) sceneData.parts.forEach((q, pi) => { if (!shown(q) || hide4.has(pi)) { const v = i0[q.t0 * 3]; idx.fill(v, q.t0 * 3, q.t1 * 3); } });
     mesh.geometry.index!.needsUpdate = true;
     if (insMesh) insMesh.visible = all;
     if (outlineMesh) {
@@ -916,6 +938,7 @@ export const View3D = () => {
   createEffect(on(() => [project()?.plot, project()?.areas, themeTick(), sel()?.kind === "area" ? sel() : null], () => { liveTags = new Set([...liveTags].filter(k => k.startsWith("eq") || k.startsWith("ln"))); buildPlot(); buildLabels(); if (outlineMesh) (outlineMesh.material as THREE.MeshBasicMaterial).color.set(isDark() ? "#05080C" : "#3B4652"); if (edgeLines) (edgeLines.material as THREE.LineBasicMaterial).color.set(isDark() ? "#000000" : "#2B3440"); draw(); }, { defer: true }));
   createEffect(on([sel, picked], paintSelection, { defer: true }));
   createEffect(on(colourBy, () => buildParts(), { defer: true }));
+  createEffect(on([fourView, fourHideNew, fourGhost], () => { if (colourBy() === "4d") buildParts(); }, { defer: true }));
   createEffect(on([hidden, isolated], () => applyShown(), { defer: true }));
   createEffect(on(section, applySection, { defer: true }));
   createEffect(on(() => opts().labels, () => { buildLabels(); draw(); }, { defer: true }));
@@ -964,7 +987,7 @@ export const View3D = () => {
       <Show when={hidden().length || isolated()}><div class="hidnote">{isolated() ? `Showing ${isolated()!.length} item${isolated()!.length === 1 ? "" : "s"} only` : `${hidden().length} hidden`} · <a onClick={() => C.showAll()}>Show all</a></div></Show>
       </Portal>}</Show>
       <div class="zoomctl"><button title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1.25)}>−</button><button title="Fit the whole plant in view (F)" onClick={() => C.fit()}>Fit</button><button title="Zoom in" aria-label="Zoom in" onClick={() => zoom(0.8)}>+</button></div>
-      <Show when={legend().length}><div class="legend lcard" classList={{ folded: legendFolded() }}><button class="lfold" title={legendFolded() ? "Show the key" : "Fold the key away"} onClick={() => setLegendFolded(!legendFolded())}>{legendFolded() ? "▸ Key" : "▾"}</button><b>{({ line: "Line", class: "Pipe class", fluid: "Fluid", size: "Size" } as Record<string, string>)[colourBy()]}</b><For each={legend().slice(0, 16)}>{([k, c]) => <span><i style={{ background: c }} />{k}</span>}</For>{legend().length > 16 && <span class="muted">+{legend().length - 16} more</span>}</div></Show>
+      <Show when={legend().length}><div class="legend lcard" classList={{ folded: legendFolded() }}><button class="lfold" title={legendFolded() ? "Show the key" : "Fold the key away"} onClick={() => setLegendFolded(!legendFolded())}>{legendFolded() ? "▸ Key" : "▾"}</button><b>{colourBy() === "4d" ? `4D · ${fourView()?.picture.date ?? ""} · ${fourPlanned() ? "planned" : "now"}` : ({ line: "Line", class: "Pipe class", fluid: "Fluid", size: "Size" } as Record<string, string>)[colourBy()]}</b><For each={legend().slice(0, 16)}>{([k, c]) => <span><i style={{ background: c }} />{k}</span>}</For>{legend().length > 16 && <span class="muted">+{legend().length - 16} more</span>}</div></Show>
       <Show when={section()}><div class="secbox"><b>Section box</b>
         <For each={[["E", 0], ["N", 1], ["EL", 2]] as [string, number][]}>{([n, k]) => <label>{n}<input type="number" step="0.5" value={+toU("coord", section()!.lo[k]).toFixed(2)} onChange={e => { const v = fromU("coord", +e.currentTarget.value), s = section()!; if (Number.isFinite(v) && v < s.hi[k]) { const lo = [...s.lo] as V3; lo[k] = v; setSection({ lo, hi: s.hi }); } }} />to<input type="number" step="0.5" value={+toU("coord", section()!.hi[k]).toFixed(2)} onChange={e => { const v = fromU("coord", +e.currentTarget.value), s = section()!; if (Number.isFinite(v) && v > s.lo[k]) { const hi = [...s.hi] as V3; hi[k] = v; setSection({ lo: s.lo, hi }); } }} /><span class="unit">{unit("coord")}</span></label>}</For>
         <button class="btn" onClick={() => setSection(null)}>Turn off</button></div></Show>

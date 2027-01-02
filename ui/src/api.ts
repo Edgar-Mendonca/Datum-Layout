@@ -56,6 +56,13 @@ export interface ListedLine { number: string; nps: string; class: string; rating
 export interface Issue { kind: "routing" | "clash" | "open" | "mismatch" | "class" | "number" | "list" | "rule"; text: string; at: V3; line: number; item: number; equip: number; line2?: number; item2?: number }
 export interface Out { p: Project; path: string | null; dirty: boolean; undo: boolean; redo: boolean; created: number[]; warnings: string[]; issues: Issue[]; paths: [number, V3[]][] }
 
+/** (0.4.15–16) Datum Plan's 4D file, as the engine reads it against the plant. */
+export type State4D = { state: "not_started" | "complete" | "temporary" | "removed" } | { state: "in_progress"; pct: number };
+export type Key4D = { type: "equipment" | "line" | "component" | "member" | "rack" | "deck" | "stair"; id: number };
+export interface Opened4D { path?: string | null; plan: string; app: string; version: string; status_date: string; tasks: number; objects: number; found: number; warnings: string[]; steps: string[] }
+export interface UnderWay4D { uid: number; id: string; name: string; pct: number; objects: number; critical: boolean; keys: Key4D[] }
+export interface Found4D { key: Key4D; tag: string; state: State4D | null; links: [string, string, string][] }
+export interface View4D { picture: { date: string; planned: boolean; parts: (State4D | null)[]; counts: number[]; under_way: UnderWay4D[]; steps: string[]; found: Found4D[] }; issues: Issue[] }
 export interface PartRef { kind: string; line: number; equip: number; item: number; seg: number; nps: string; t0: number; t1: number; lo: V3; hi: V3 }
 export interface PortRef { p: V3; d: V3; nps: string; kind: "nozzle" | "end" | "branch"; equip: number; tag: string; line: number; item: number; used: boolean; branch: number }
 export interface Scene { pos: string; nor: string; idx: string; parts: PartRef[]; ins_pos: string; ins_nor: string; ins_idx: string; ports: PortRef[]; triangles: number }

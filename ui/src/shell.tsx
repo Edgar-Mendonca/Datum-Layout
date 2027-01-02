@@ -13,6 +13,7 @@ import { Help } from "./help";
 import { EQUIP, ITEMS, NPS, RATINGS, SUPPORTS, inch, Issue } from "./api";
 import { catalogue } from "./panels";
 import { fmt, toU, fromU, unit } from "./units";
+import { four, fourView } from "./store";
 
 const Ic = (p: { n: string }) => <svg class="tic"><use href={`#i-${p.n}`} /></svg>;
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -149,13 +150,13 @@ const applyFilter = (body: HTMLElement, q: string) => {
     if (inner) (d as HTMLDetailsElement).open = true;
   });
 };
-const KIND_NAME: Record<string, string> = { clash: "Clashes", routing: "Routing", open: "Open ends", mismatch: "Mismatches", class: "Pipe class", number: "Line numbers", list: "Line list", rule: "Design rules", import: "P&ID import" };
+const KIND_NAME: Record<string, string> = { clash: "Clashes", routing: "Routing", open: "Open ends", mismatch: "Mismatches", class: "Pipe class", number: "Line numbers", list: "Line list", rule: "Design rules", import: "P&ID import", "4d": "4D" };
 
 export const Tree = () => {
   const p = () => project();
   const fs = flowSteps;
   const issuesOf = (id: number) => (out()?.issues ?? []).filter(i => i.line === id || i.equip === id);
-  const findings = (): Issue[] => checked() && !checkStale() ? checked()! : out()?.issues ?? [];
+  const findings = (): Issue[] => [...(checked() && !checkStale() ? checked()! : out()?.issues ?? []), ...(fourView()?.issues ?? [])];
   const kinds = () => { const m = new Map<string, number>(); for (const i of findings()) m.set(i.kind, (m.get(i.kind) ?? 0) + 1); return [...m.entries()]; };
   const items = () => (p()?.lines ?? []).flatMap(l => l.items.map(it => ({ l, it })));
   const listIssues = () => (out()?.issues ?? []).filter(i => i.kind === "list");
@@ -235,7 +236,7 @@ export const CtxBar = () => {
     <input class="ctxel" type="number" step="0.1" value={+toU("coord", elev()).toFixed(3)} onChange={e => { const v = +e.currentTarget.value; if (Number.isFinite(v)) setElev(fromU("coord", v)); }} /><small class="unit">{unit("coord")}</small>
     <span class="sep" />
     <label>Colour</label>
-    <select class="ctxcolour" onChange={e => setColourBy(e.currentTarget.value as ColourBy)}><For each={[["kind", "Part kind"], ["line", "Line"], ["class", "Pipe class"], ["fluid", "Fluid"], ["size", "Size"]] as [ColourBy, string][]}>{([k, l]) => <option value={k} selected={colourBy() === k}>{l}</option>}</For></select>
+    <select class="ctxcolour" onChange={e => setColourBy(e.currentTarget.value as ColourBy)}><For each={([["kind", "Part kind"], ["line", "Line"], ["class", "Pipe class"], ["fluid", "Fluid"], ["size", "Size"]] as [ColourBy, string][]).concat(four() ? [["4d", "4D"]] : [])}>{([k, l]) => <option value={k} selected={colourBy() === k}>{l}</option>}</For></select>
     <span class="seg" role="group" aria-label="Show">
       <button classList={{ on: opts().labels }} title="Tags and line numbers" onClick={() => setOpts({ ...opts(), labels: !opts().labels })}><Icon n="tag" /></button>
       <button classList={{ on: !!section() }} title="Section box" onClick={C.sectionBox}><Icon n="section" /></button>
