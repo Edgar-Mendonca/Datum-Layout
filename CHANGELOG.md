@@ -1,5 +1,33 @@
 # What's new in Datum Layout
 
+## 0.4.15 — 2027-01-02
+4D, first step: the engine reads Datum Plan's 4D file and works out the state of every object on any date. The window comes in 0.4.16.
+
+- **Reads the 4D file** (`<plan>.d4d.json`, format 1) that Datum Plan writes when a schedule is linked to a Datum Layout plant.
+  - It is read item by item: a damaged task or object is left out and listed.
+  - A file of a newer format is refused, and nothing is changed.
+  - It is read-only: links are made in Datum Plan.
+- **Finds each object in the open plant:** by its id first, then by type, kind and tag (ignoring case). A fresh copy of a plant, such as one of the examples, still links up.
+  - An untagged valve or fitting is known by `<line number>/<kind><n>`, for example `8"-P-1001-CS1/tee1`, with the plant file's kind names.
+- **States on any date,** planned or now:
+  - the states are not started, in progress (with %), complete, temporary and removed;
+  - they follow each task's role (build, temporary, remove);
+  - an object on several tasks follows the task that started last.
+- **Planned percent** counts working days, Monday to Friday, until Datum Plan's 4D file carries its calendars. Now percent rises to the task's % on the status date, then to 100 at its finish.
+- **Every part of the model takes its object's state:** a line's pipe, a valve's flanges, gaskets and bolts, equipment and steel.
+- **For each date it also gives:**
+  - the legend's counts;
+  - the tasks under way;
+  - the timeline's steps (every day a task starts or finishes).
+- **4D checks:**
+  - objects in the plan but not in the plant;
+  - objects of the plant in no task;
+  - a plant changed since the plan was linked (by the checksum of the saved file);
+  - objects with different roles on tasks that overlap.
+- **Tested against Datum Plan's worked example.** All 17 objects are found, by id in its copy and by tag in a fresh copy. On the status date: 9 not started, 5 in progress (the first suction line at 25 %) and 3 complete. Planned: 50 %, 2 of 4 working days. After the last finish, all are complete.
+
+Next: the 4D view in the window (0.4.16): colour by state with a legend, the timeline, and the tasks under way.
+
 ## 0.4.14 — 2026-12-28
 glTF with the plant's structure: a viewer or another program can tell which object is which.
 

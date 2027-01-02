@@ -283,6 +283,17 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   // (0.4.12) What Route Listed Lines could not do stays under Checks, named, after the toast.
   check("what the P&ID import could not do stays under Checks", st.issues.some(i => i.kind === "import" && i.text.includes("2003")) && (await p.textContent(".tree")).includes("P&ID import"), JSON.stringify(st.issues.filter(i => i.kind === "import").map(i => i.text)));
 
+  // 7i2. 4D (0.4.15): Datum Plan's worked 4D file against the "pumps" example (fresh uids, found by
+  // tag), the picture on the status date, a newer format refused.
+  await open("pumps");
+  const d4d = require("fs").readFileSync(require("path").join(__dirname, "../crates/core/fixtures/4d/pumps.d4d.json"), "utf8");
+  const op4 = await ask("open_4d", { text: d4d });
+  check("a 4D file opens and every object is found in a fresh copy of the example", op4.ok?.tasks === 7 && op4.ok?.found === 17, JSON.stringify(op4).slice(0, 300));
+  const v4 = (await ask("state_4d", { date: null, planned: false })).ok;
+  check("on the status date, now: 9 not started, 5 in progress, 3 complete, two tasks under way", v4?.picture.date === "2027-01-08" && JSON.stringify(v4.picture.counts.slice(0, 3)) === "[9,5,3]" && v4.picture.under_way.length === 2, JSON.stringify(v4?.picture.counts));
+  check("a newer 4D file is refused", !!(await ask("open_4d", { text: d4d.replace('"format": 1', '"format": 2') })).err);
+  await ask("close_4d", {});
+
   // 7j. Pipe supports (0.2.2): on the rack, placed, changed and written for Datum Pipe.
   await open("rack");
   st = await state();

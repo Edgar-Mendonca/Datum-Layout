@@ -6,7 +6,7 @@
 use datum_core::catalogue::Catalogue;
 use datum_core::doc::{Doc, Op};
 use datum_core::model::{EquipKind, Project};
-use datum_core::{checks, equipment, examples, gltf, lists, pcf, route, scene, units};
+use datum_core::{checks, equipment, examples, fourd, gltf, lists, pcf, route, scene, units};
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 
@@ -21,6 +21,7 @@ fn out(d: &Doc, cat: &Catalogue, created: Vec<u32>) -> Value {
 fn main() {
     let mut base = Catalogue::builtin();
     let mut d = Doc::new(Project::new());
+    let mut four: Option<fourd::File> = None;
     let mut opts = json!({ "autosave": 0, "beta": false, "theme": "light", "openLast": false, "units": "SI", "lod": 1, "clearance": 0.025, "labels": true, "paper": "A4", "landscape": true, "company": "", "packs": [] });
     let stdin = std::io::stdin();
     let mut so = std::io::stdout();
@@ -63,6 +64,9 @@ fn main() {
             "export_pcf" => pcf::write(&d.p, &cat, a["line"].as_u64().map(|x| x as u32)).map(Value::from),
             "export_gltf" => Ok(json!(format!("data:model/gltf-binary;base64,{}", scene::b64(&gltf::glb(&d.p, &route::build(&d.p, &cat), 1))))),
             "export_csv" => lists::csv(&lists::lists(&d.p, &cat), a["kind"].as_str().unwrap_or("")).map(Value::from),
+            "open_4d" => fourd::read(a["text"].as_str().unwrap_or("")).map(|(f, w)| { let o = fourd::opened(&d.p, &f, w); four = Some(f); json!(o) }),
+            "state_4d" => Ok(match &four { Some(f) => json!(fourd::view(&d.p, &route::build(&d.p, &cat), f, a["date"].as_str(), a["planned"].as_bool().unwrap_or(false), None)), None => Value::Null }),
+            "close_4d" => { four = None; Ok(Value::Null) }
             "options" => Ok(opts.clone()),
             "set_options" => { opts = a["opts"].clone(); Ok(out(&d, &cat, vec![])) }
             "save" => { d.dirty = false; d.path = Some(format!("{}.dlayout", d.p.name)); Ok(out(&d, &cat, vec![])) }

@@ -65,6 +65,7 @@ order from here:
 | 0.4.12 | Trust fixes: equipment–equipment clashes; hard clashes at any clearance; an unmeasurable shape never a silent pass; P&ID import notes kept under Checks; double-click places by real footprints; newer files refused, damaged files keep every readable list; Datum Pipe pinned in the exchange proof |
 | 0.4.13 | Identity: a valve keeps its P&ID tag and id; matching by id first, with conflicts shown; a line keeps its id when renumbered; the P&ID comparison checks each line's end nozzles and valve tags |
 | 0.4.14 | glTF with the plant's structure: items grouped by area and equipment, each node carrying its tag and id |
+| 0.4.15–0.4.17 | 4D from Datum Plan (its brief, 2027-01-02): 0.4.15 the engine (read, match, states on a date, checks); 0.4.16 the window (colour by state, legend, timeline, tasks under way); 0.4.17 snapshots |
 | 0.5.x | Vendor 3D models: GLB, STL and OBJ in, units and orientation confirmed, nozzles picked on the model, the model file kept with the plant; then STEP through Datum Mesh |
 
 The catalogue gaps below move to a side track, done when a project needs them.

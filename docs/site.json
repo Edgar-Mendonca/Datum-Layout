@@ -131,7 +131,8 @@
         "Actuated valves (shutdown, blowdown, motor- and remote-operated), double block-and-bleed and relief valves (0.4.11)",
         "Checks you can trust: equipment against equipment, hard clashes at any clearance, P&ID import notes kept under Checks (0.4.12)",
         "Identity: valves keep their P&ID tag and id, lines keep theirs when renumbered (0.4.13)",
-        "glTF with the plant's structure, each item carrying its tag and id (0.4.14)"
+        "glTF with the plant's structure, each item carrying its tag and id (0.4.14)",
+        "4D from Datum Plan: every object's state on any date, planned or now (0.4.15); the build sequence played in 3D (0.4.16)"
       ]
     },
     {

@@ -8,7 +8,7 @@ use datum_core::catalogue::Catalogue;
 use datum_core::doc::{Doc, Op};
 use datum_core::model::{self, Project};
 use datum_core::route::{self, Issue};
-use datum_core::{checks, equipment, examples, gltf, lists, pcf, scene, units};
+use datum_core::{checks, equipment, examples, fourd, gltf, lists, pcf, scene, units};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -49,6 +49,8 @@ struct App {
     doc: Doc,
     opts: Options,
     cat: Catalogue,
+    /// (0.4.15) The open 4D file (Datum Plan's), read-only, kept beside the plant.
+    fourd: Option<fourd::File>,
 }
 
 struct St(Mutex<App>);
@@ -203,6 +205,36 @@ async fn check(st: State<'_, St>) -> R<Vec<Issue>> {
     let (p, cat) = { let a = st.lock(); (a.doc.p.clone(), a.cat.for_project(&a.doc.p).into_owned()) };
     tauri::async_runtime::spawn_blocking(move || guard(|| { let b = route::build(&p, &cat); Ok(checks::run(&p, &cat, &b)) })).await.map_err(|e| e.to_string())?
 }
+
+/// (0.4.15) Opens a 4D file from Datum Plan (its text): read item by item, a newer format refused.
+#[tauri::command]
+fn open_4d(st: State<St>, text: String) -> R<fourd::Opened> {
+    guard(|| {
+        let (f, w) = fourd::read(&text)?;
+        let mut a = st.lock();
+        let o = fourd::opened(&a.doc.p, &f, w);
+        a.fourd = Some(f);
+        Ok(o)
+    })
+}
+
+/// (0.4.15) The open 4D file on a date, planned or now: each part's state, the legend's counts,
+/// the tasks under way, the timeline's steps and the 4D checks (the checksum from the saved file).
+#[tauri::command]
+fn state_4d(st: State<St>, date: Option<String>, planned: bool) -> R<Option<fourd::View>> {
+    guard(|| {
+        let a = st.lock();
+        let Some(f) = &a.fourd else { return Ok(None) };
+        let cat = a.cat.for_project(&a.doc.p);
+        let b = route::build(&a.doc.p, &cat);
+        let bytes = a.doc.path.as_ref().and_then(|p| std::fs::read(p).ok());
+        Ok(Some(fourd::view(&a.doc.p, &b, f, date.as_deref(), planned, bytes.as_deref())))
+    })
+}
+
+/// (0.4.15) Closes the 4D file; the plant is untouched.
+#[tauri::command]
+fn close_4d(st: State<St>) { st.lock().fourd = None; }
 
 /// Where a component dragged over a line would snap: the point, or why it cannot go there.
 #[tauri::command]
@@ -596,7 +628,7 @@ fn main() {
             if let Ok(mut t) = TEMPLATES.lock() { *t = options_file(app.handle()).map(|f| f.with_file_name("templates.json")); }
             let cat = load_catalogue(&opts.packs);
             let p = fresh(&opts, Project::new());
-            app.manage(St(Mutex::new(App { doc: Doc::new(p), opts, cat })));
+            app.manage(St(Mutex::new(App { doc: Doc::new(p), opts, cat, fourd: None })));
             Ok(())
         })
         .on_window_event(|w, e| {
@@ -611,7 +643,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, scene, snap, check, lists, examples_list, new_project, catalogue, add_pack, remove_pack, save_template, delete_template, unit_table, export_pcf, export_gltf, export_csv,
-            open, save, save_file, options, set_options, autosave, recovery, recover, recent, startup_file, open_url, version, quit, check_update, install_update
+            open, save, save_file, options, set_options, open_4d, state_4d, close_4d, autosave, recovery, recover, recent, startup_file, open_url, version, quit, check_update, install_update
         ])
         .run(tauri::generate_context!())
         .expect("Datum Layout failed to start");

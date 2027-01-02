@@ -11,6 +11,7 @@ pub mod checks;
 pub mod doc;
 pub mod equipment;
 pub mod examples;
+pub mod fourd;
 pub mod gltf;
 pub mod lists;
 pub mod model;
