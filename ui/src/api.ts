@@ -51,7 +51,7 @@ export const RACK: [string, string, string, string] = ["steel_rack", "Pipe rack"
 export const STEEL: [string, string, string, string][] = [["steel_column", "Column", "scol", "HEB 200"], ["steel_beam", "Beam", "sbeam", "IPE 300"], ["steel_brace", "Brace", "sbrace", "HEA 100"]];
 /** A member's role from its part key. */
 export const roleOf = (k: string) => k.replace(/^steel_/, "") as MemberRole;
-export interface SavedView { name: string; eye: V3; target: V3; colour_by: string; hidden: number[]; isolated: number[] | null; section: [V3, V3] | null }
+export interface SavedView { name: string; eye: V3; target: V3; colour_by: string; fourd_planned?: boolean; hidden: number[]; isolated: number[] | null; section: [V3, V3] | null }
 export interface ListedLine { number: string; nps: string; class: string; rating: number; fluid: string; insulation: number; from: string; to: string; notes: string; uid: string; components: string[] }
 export interface Issue { kind: "routing" | "clash" | "open" | "mismatch" | "class" | "number" | "list" | "rule"; text: string; at: V3; line: number; item: number; equip: number; line2?: number; item2?: number }
 export interface Out { p: Project; path: string | null; dirty: boolean; undo: boolean; redo: boolean; created: number[]; warnings: string[]; issues: Issue[]; paths: [number, V3[]][] }

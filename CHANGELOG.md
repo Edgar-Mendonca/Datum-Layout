@@ -1,5 +1,15 @@
 # What's new in Datum Layout
 
+## 0.4.17 — 2027-01-02
+4D pictures for reports: the last step of the 4D view.
+
+- **Picture** (on the 4D timeline) saves the view as it is on the date, as a PNG. The plan's name, the date, Now or Planned, and the plant's name are written top left; the legend with its counts is written bottom right. The selection's highlight and arrows are left out of the picture.
+- **Weekly pictures…** saves one picture a week between two dates (the first and last steps to start with) into a folder you choose, each named by its date. The camera stays as it is, and the timeline goes back to the date it was on.
+- **Saved views remember 4D:** Save View while 4D is on remembers it, with Now or Planned. The view comes back in 4D when the plan's 4D file is open, and says so when it isn't.
+- **Help:** the 4D help card explains both.
+
+This completes the 4D view from Datum Plan (0.4.15–0.4.17). Next: vendor 3D models (0.5), and Datum Plan's calendars in the 4D file when they are published.
+
 ## 0.4.16 — 2027-01-02
 4D in the window: play Datum Plan's build sequence on the 3D model.
 

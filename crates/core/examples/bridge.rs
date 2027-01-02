@@ -73,6 +73,7 @@ fn main() {
             "set_options" => { opts = a["opts"].clone(); Ok(out(&d, &cat, vec![])) }
             "save" => { d.dirty = false; d.path = Some(format!("{}.dlayout", d.p.name)); Ok(out(&d, &cat, vec![])) }
             "save_file" => Ok(json!(format!("/saved/{}", a["name"].as_str().unwrap_or("file")))),
+            "save_series" => Ok(json!(format!("/saved/series ({} files)", a["files"].as_array().map_or(0, |f| f.len())))),
             "version" => Ok(json!("test")),
             "recent" => Ok(json!([])),
             "recovery" | "startup_file" | "autosave" | "open_url" | "quit" | "remove_pack" | "add_pack" => Ok(Value::Null),

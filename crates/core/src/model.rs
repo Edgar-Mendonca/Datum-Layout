@@ -513,8 +513,10 @@ pub struct SavedView {
     pub name: String,
     pub eye: P3,
     pub target: P3,
-    /// "kind", "line", "class", "fluid" or "size".
+    /// "kind", "line", "class", "fluid", "size" or "4d" (0.4.17).
     pub colour_by: String,
+    /// (0.4.17) With "4d": the planned dates (else now).
+    pub fourd_planned: bool,
     pub hidden: Vec<u32>,
     pub isolated: Option<Vec<u32>>,
     /// The section box's low and high corners.

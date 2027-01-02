@@ -1,6 +1,6 @@
 // Commands: what the ribbon, menus, keys and Tell Me run.
 import { SUPPORTS, SupportKind, SavedView, Out, V3, ItemKind, EquipKind, Issue, Lists, inch, NPS, invoke, Opened4D } from "./api";
-import { setFour, setFourDate, refresh4d, close4d } from "./store";
+import { four, setFour, setFourDate, refresh4d, close4d, fourPlanned, setFourPlanned } from "./store";
 import { setSteelTool, checked, checkStale, colourBy, setColourBy, ColourBy, isolated, hidden, setHidden, setIsolated, section, setSection, scene, picked, setPicked, out, setOut, act, call, sel, setSel, setBackstage, loadOut, toast, project, setMode, setRoute, route, setPlacing, setChecked, setCheckStale, setBottom, selLine, selEquip, setFocus, mode, elev, setElev } from "./store";
 import * as D from "./dialogs";
 import { RouteFrom } from "./store";
@@ -134,12 +134,17 @@ export const C = {
     const p = project(); if (!p || !camHook) return;
     const c = camHook.get(), s = section();
     let n = p.views.length + 1; while (p.views.some(v => v.name === `View ${n}`)) n++;
-    const v: SavedView = { name: `View ${n}`, eye: c.eye, target: c.target, colour_by: colourBy(), hidden: hidden(), isolated: isolated(), section: s ? [s.lo, s.hi] : null };
+    const v: SavedView = { name: `View ${n}`, eye: c.eye, target: c.target, colour_by: colourBy(), fourd_planned: fourPlanned(), hidden: hidden(), isolated: isolated(), section: s ? [s.lo, s.hi] : null };
     act({ SetViews: [...p.views, v] }).then(o => o && toast(`Saved as “${v.name}”. View › Saved Views brings it back.`, true));
   },
   showView: (name: string) => {
     const v = project()?.views.find(x => x.name === name); if (!v) return;
-    setColourBy((["kind", "line", "class", "fluid", "size"].includes(v.colour_by) ? v.colour_by : "kind") as ColourBy);
+    // (0.4.17) A 4D view comes back as 4D, planned or now, when the 4D file is open.
+    if (v.colour_by === "4d" && four()) { setFourPlanned(!!v.fourd_planned); setColourBy("4d"); refresh4d(); }
+    else {
+      if (v.colour_by === "4d") toast("This view shows the 4D build sequence: open the plan's 4D file (View › Open 4D) to see it in colour.");
+      setColourBy((["kind", "line", "class", "fluid", "size"].includes(v.colour_by) ? v.colour_by : "line") as ColourBy);
+    }
     setHidden(v.hidden ?? []); setIsolated(v.isolated ?? null); setSection(v.section ? { lo: v.section[0], hi: v.section[1] } : null);
     camHook?.set(v.eye, v.target);
   },

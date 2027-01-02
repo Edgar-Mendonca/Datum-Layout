@@ -310,6 +310,19 @@ const ask = (cmd, args) => (chain = chain.then(() => new Promise(ok => { waiting
   await p.click(".tl4d .task4d"); await settle(700);
   check("clicking a task under way selects its objects", (await p.textContent(".status")).includes("selected"), await p.textContent(".status"));
   check("Checks › 4D says an unsaved plant cannot be compared", (await p.textContent(".tree")).includes("4D"));
+  // (0.4.17) A picture of the view on the date, with the date and legend; a weekly series; a
+  // saved view that remembers 4D.
+  await p.click(".tl4d .snap4d"); await settle(900);
+  const pic = (await calls("save_file")).slice(-1)[0];
+  if (shots && pic) require("fs").writeFileSync(require("path").join(shots, "fourd-picture.png"), Buffer.from(pic.data.split(",")[1], "base64"));
+  check("Picture saves the view on the date as a PNG named by date", pic?.name.endsWith("2027-01-08.png") && pic.data.startsWith("data:image/png;base64,") && pic.data.length > 20000, pic?.name);
+  await p.click('.tl4d button:has-text("Weekly pictures")'); await settle(300);
+  await p.click(".tl4d .saveseries"); await settle(2500);
+  const ser = (await calls("save_series")).slice(-1)[0];
+  check("Weekly pictures saves one a week between the two dates, named by date", ser?.files.length === 3 && ser.files.map(f => f[0].slice(-14)).join(",") === "2027-01-05.png,2027-01-12.png,2027-01-19.png" && (await p.textContent(".tl4d .tldate")) === "2027-01-08", JSON.stringify(ser?.files.map(f => f[0])));
+  await p.click('.tabs > button:has-text("View")'); await p.click('.rb:has-text("Save View")'); await settle(600);
+  const sv = (await state()).p.views.slice(-1)[0];
+  check("a saved view remembers 4D and Planned", sv?.colour_by === "4d" && sv.fourd_planned === true, JSON.stringify(sv));
   await p.click('.tl4d button:has-text("Close 4D")'); await settle(500);
   check("Close 4D takes the timeline away and the colours back", !(await p.$(".tl4d")) && (await p.$eval("select.colourby", el => el.value)) !== "4d");
 

@@ -451,6 +451,18 @@ async fn save_file(app: AppHandle, name: String, data: String) -> R<Option<Strin
     Ok(Some(path.display().to_string()))
 }
 
+/// (0.4.17) Saves several files (name, data URL or text) into one folder picked once: a 4D series.
+#[tauri::command]
+async fn save_series(app: AppHandle, files: Vec<(String, String)>) -> R<Option<String>> {
+    let Some(dir) = app.dialog().file().blocking_pick_folder().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    for (name, data) in files {
+        let safe: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '-' } else { c }).collect();
+        let bytes = match data.strip_prefix("data:").and_then(|d| d.split_once(";base64,")) { Some((_, b64)) => base64_decode(b64)?, None => data.into_bytes() };
+        write_atomic(&dir.join(safe), &bytes)?;
+    }
+    Ok(Some(dir.display().to_string()))
+}
+
 fn base64_decode(s: &str) -> R<Vec<u8>> {
     let val = |c: u8| match c {
         b'A'..=b'Z' => Some(c - b'A'),
@@ -667,7 +679,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, scene, snap, check, lists, examples_list, new_project, catalogue, add_pack, remove_pack, save_template, delete_template, unit_table, export_pcf, export_gltf, export_csv,
-            open, save, save_file, options, set_options, open_4d, state_4d, close_4d, last_4d, autosave, recovery, recover, recent, startup_file, open_url, version, quit, check_update, install_update
+            open, save, save_file, options, set_options, open_4d, state_4d, close_4d, last_4d, save_series, autosave, recovery, recover, recent, startup_file, open_url, version, quit, check_update, install_update
         ])
         .run(tauri::generate_context!())
         .expect("Datum Layout failed to start");
