@@ -353,6 +353,7 @@ Bump both Cargo.toml versions, add the CHANGELOG section, keep `docs/site.json` 
 - 0.4.15: 4D engine per Datum Plan's brief and replies (Mon–Fri now, calendars later; `.dlayout` kind names; file kept separate; hash warns only). Lesson: check a chain's exit codes (0.4.14's push went out with a clippy error hidden behind `| tail`).
 - 0.4.16: 4D view in the window; screenshot checked (9/5/3 on the status date as the brief says).
 - 0.4.17: 4D pictures and weekly series, saved views remember 4D; first stamped picture showed the selection's highlight and arrows, so the shot now clears and restores the selection. Known: two nozzle right-click checks fail only with SHOTS set (also seen in 0.4.11); the normal run, as CI, passes.
+- 0.4.17 (cont.): 0.4.15 and 0.4.16 were never published: the Windows CI and release jobs failed on `fourd` tests because git checked the fixture out with CR LF and the test doubled the CR. Fixed (`.gitattributes`: `crates/core/fixtures/** -text`; the test normalises first) and 0.4.17 carries both. Lesson: after each release, check that CI and the release run both succeeded before starting the next (the release list on GitHub, not only the dispatch).
 
 ## 5. Known limits
 

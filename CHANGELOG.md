@@ -8,6 +8,8 @@
 - **Saved views remember 4D:** Save View while 4D is on remembers it, with Now or Planned. The view comes back in 4D when the plan's 4D file is open, and says so when it isn't.
 - **Help:** the 4D help card explains both.
 
+- **0.4.15 and 0.4.16 are in this release.** Their Windows builds stopped on a test that read the 4D example with Windows line ends, so they were never published. The app was not affected, and the test and the example files are fixed.
+
 This completes the 4D view from Datum Plan (0.4.15–0.4.17). Next: vendor 3D models (0.5), and Datum Plan's calendars in the 4D file when they are published.
 
 ## 0.4.16 — 2027-01-02

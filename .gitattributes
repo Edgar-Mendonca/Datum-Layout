@@ -1,0 +1,3 @@
+# Test fixtures are kept byte for byte (no line-end conversion): the 4D tests check a checksum
+# taken over the model file exactly as Datum Plan read it.
+crates/core/fixtures/** -text

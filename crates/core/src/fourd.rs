@@ -428,8 +428,10 @@ mod tests {
         let (f, w) = read(PLAN).unwrap();
         assert!(w.is_empty(), "{w:?}");
         assert_eq!((f.tasks.len(), f.objects.len(), f.status_date.as_str()), (7, 17, "2027-01-08"));
-        assert_eq!(checksum(MODEL.as_bytes()), f.model.hash, "the model is the one the plan was linked to");
-        assert_eq!(checksum(MODEL.replace('\n', "\r\n").as_bytes()), f.model.hash, "CR LF is read as LF");
+        // (The same whether the checkout gave the file LF or CR LF line ends.)
+        let lf = MODEL.replace("\r\n", "\n");
+        assert_eq!(checksum(lf.as_bytes()), f.model.hash, "the model is the one the plan was linked to");
+        assert_eq!(checksum(lf.replace('\n', "\r\n").as_bytes()), f.model.hash, "CR LF is read as LF");
         let mut v: serde_json::Value = serde_json::from_str(PLAN).unwrap();
         v["format"] = serde_json::json!(2);
         let e = read(&v.to_string()).unwrap_err();
